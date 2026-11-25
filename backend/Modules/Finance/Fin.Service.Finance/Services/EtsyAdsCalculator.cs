@@ -1,3 +1,4 @@
+// Tính phí quảng cáo Etsy từ sao kê Etsy Payments (theo tháng, theo khoảng ngày, theo loại phí).
 using System.Globalization;
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
@@ -7,14 +8,22 @@ using Fin.Service.Finance.Constants;
 
 namespace Fin.Service.Finance.Services
 {
-    // Etsy has no advertising API: ad spend is read from the Etsy Payments ledger, where Etsy Ads and
-    // Offsite Ads are charged as their own ledger types.
+    /// <summary>
+    /// Etsy không có API quảng cáo: phí quảng cáo được đọc từ sao kê Etsy Payments, nơi Etsy Ads và Offsite Ads là
+    /// các loại dòng riêng.
+    /// </summary>
     public static class EtsyAdsCalculator
     {
+        /// <summary>Chữ nằm trong loại dòng (ledger type) cho biết dòng đó là phí quảng cáo.</summary>
         private static readonly string[] AdTypeMarkers = ["prolist", "offsite_ads", "etsy_ads", "ads_fee", "advertis", "marketing"];
-        // Only exact phrases are checked in the description: a sale line carries the product title.
+        /// <summary>
+        /// Cụm chữ trong mô tả cho biết dòng là quảng cáo; chỉ so đúng cụm này vì dòng bán hàng có chứa tên sản phẩm.
+        /// </summary>
         private static readonly string[] AdDescriptionMarkers = ["etsy ads", "offsite ads"];
 
+        /// <summary>
+        /// Dòng sao kê có phải phí quảng cáo không: theo loại thêm trong cấu hình, theo loại dòng, hoặc theo mô tả.
+        /// </summary>
         public static bool IsAds(EtsyLedgerEntry entry, IReadOnlyCollection<string> extraTypes)
         {
             var type = entry.LedgerType.ToLowerInvariant();
@@ -25,10 +34,10 @@ namespace Fin.Service.Finance.Services
         }
 
         /// <summary>
-        /// Một dòng cho mỗi tháng từ <paramref name="from"/> đến <paramref name="to"/>, kể cả tháng không có phí quảng cáo.
-        /// Phí = −(tổng tiền trừ + tiền Etsy hoàn lại), tính theo loại tiền Etsy Payments; số USD quy từng khoản phí theo
-        /// tỷ giá ngày của nó (tỷ giá ngày tự nhập, không có thì theo tháng). Số ghi vào khoản chi giữ loại tiền gốc
-        /// khi cả tháng chỉ có một loại tiền USD / EUR.
+        /// Một dòng cho mỗi tháng từ from đến to, kể cả tháng không có phí quảng cáo.
+        /// Khoản phí là số âm, tiền Etsy hoàn lại là số dương, nên phí = −(tổng các dòng), tính theo loại tiền Etsy Payments.
+        /// Số USD quy từng khoản phí theo tỷ giá ngày của nó (tỷ giá ngày tự nhập, không có thì theo tháng).
+        /// Số ghi vào khoản chi giữ loại tiền gốc khi cả tháng chỉ có một loại tiền USD / EUR, không thì ghi số USD.
         /// </summary>
         public static List<EtsyAdsMonthDto> Months(
             IReadOnlyCollection<EtsyLedgerEntry> entries, DateOnly from, DateOnly to, DateOnly today,
@@ -41,7 +50,6 @@ namespace Fin.Service.Finance.Services
             {
                 var key = MonthKey.Of(month);
                 var inMonth = ads.Where(e => e.Created.Year == month.Year && e.Created.Month == month.Month).ToList();
-                // A charge is negative and a credit (refunded ad fee) positive, so the spend is the negated sum.
                 var spent = -inMonth.Sum(e => e.Amount);
                 var charges = inMonth.Where(e => e.Amount < 0).ToList();
                 var currency = inMonth.FirstOrDefault()?.Currency ?? fallbackCurrency;
@@ -65,7 +73,10 @@ namespace Fin.Service.Finance.Services
             return months;
         }
 
-        // Ad spend of the days from..to (credits deducted), in the ledger currency and in USD (each charge at its day's rate).
+        /// <summary>
+        /// Phí quảng cáo trong đúng các ngày from..to (đã trừ tiền hoàn), theo loại tiền sao kê và theo USD (mỗi khoản
+        /// phí quy theo tỷ giá ngày của nó), kèm loại tiền.
+        /// </summary>
         public static (decimal Ads, decimal AdsUsd, string Currency) Range(
             IReadOnlyCollection<EtsyLedgerEntry> entries, DateOnly from, DateOnly to, FxRateBook rates, IReadOnlyCollection<string> extraTypes)
         {
@@ -77,11 +88,12 @@ namespace Fin.Service.Finance.Services
                 currency);
         }
 
-        // Offsite Ads are paid per order they bring in; everything else counted as ads is Etsy Ads (on-site).
+        /// <summary>Offsite Ads (trả theo đơn mà quảng cáo ngoài Etsy mang lại); quảng cáo còn lại là Etsy Ads.</summary>
         public static bool IsOffsite(EtsyLedgerEntry entry) =>
             entry.LedgerType.Contains("offsite", StringComparison.OrdinalIgnoreCase)
             || entry.Description.Contains("offsite", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>Tổng tiền theo từng loại dòng và loại tiền trong sao kê; loại quảng cáo xếp trước.</summary>
         public static List<EtsyFeeTypeDto> Types(IReadOnlyCollection<EtsyLedgerEntry> entries, IReadOnlyCollection<string> extraTypes) =>
             entries
                 .GroupBy(e => (e.LedgerType, e.Currency))
@@ -98,8 +110,10 @@ namespace Fin.Service.Finance.Services
                 .ThenBy(t => t.Amount)
                 .ToList();
 
+        /// <summary>Mã đơn của khoản chi quảng cáo tháng: "ADS-yyyy-MM".</summary>
         public static string OrderCode(string month) => LedgerEntry.EtsyAdsCodePrefix + month;
 
+        /// <summary>Ngày cuối của tháng yyyy-MM (ngày ghi khoản chi quảng cáo).</summary>
         public static DateOnly LastDay(string month)
         {
             var first = DateOnly.ParseExact(month + "-01", FinanceConstants.IsoDateFormat, CultureInfo.InvariantCulture);

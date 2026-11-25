@@ -1,3 +1,4 @@
+// Middleware bắt mọi lỗi chưa xử lý và trả về JSON dạng Response với mã HTTP phù hợp.
 using System.Data.Common;
 using System.Net;
 using System.Text.Json;
@@ -12,10 +13,12 @@ using Microsoft.Extensions.Options;
 
 namespace Fin.Presentation.Shared.Middlewares
 {
+    /// <summary>
+    /// Bắt lỗi của mọi request và đổi thành JSON Response (câu báo tiếng Việt giữ nguyên dấu, không bị mã hóa \u).
+    /// </summary>
     public sealed class ErrorHandlerMiddleware
     {
         private const string DatabaseErrorMessage = "Không kết nối được MySQL. Kiểm tra XAMPP, chuỗi kết nối và đã chạy Fin.Migration chưa.";
-        // Relaxed escaping keeps Vietnamese messages readable in the raw response, like the controllers' own output.
         private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
         {
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -25,6 +28,7 @@ namespace Fin.Presentation.Shared.Middlewares
         private readonly ILogger<ErrorHandlerMiddleware> _logger;
         private readonly AppSettingOption _appSettings;
 
+        /// <summary>Nhận middleware tiếp theo, logger và cấu hình (có hiện chi tiết lỗi hay không).</summary>
         public ErrorHandlerMiddleware(RequestDelegate next, ILogger<ErrorHandlerMiddleware> logger, IOptions<AppSettingOption> appSettings)
         {
             _next = next;
@@ -32,6 +36,10 @@ namespace Fin.Presentation.Shared.Middlewares
             _appSettings = appSettings.Value;
         }
 
+        /// <summary>
+        /// Chạy request; có lỗi thì trả JSON lỗi. Nếu đã bắt đầu gửi phản hồi (header đã đi) thì không viết được JSON
+        /// nữa: chỉ ghi log rồi ném lỗi tiếp.
+        /// </summary>
         public async Task Invoke(HttpContext context)
         {
             try
@@ -42,7 +50,6 @@ namespace Fin.Presentation.Shared.Middlewares
             {
                 if (context.Response.HasStarted)
                 {
-                    // Headers are already on the wire, so no JSON body can be written any more.
                     _logger.LogError(error, "Unhandled exception after the response started for {Method} {Path}", context.Request.Method, context.Request.Path);
                     throw;
                 }
@@ -51,6 +58,11 @@ namespace Fin.Presentation.Shared.Middlewares
             }
         }
 
+        /// <summary>
+        /// Chọn mã HTTP theo loại lỗi: lỗi dữ liệu / nghiệp vụ → 400, không tìm thấy → 404, lỗi database → 500 với câu
+        /// hướng dẫn kiểm tra MySQL, lỗi khác → 500. Lỗi khác chỉ hiện chi tiết khi bật EnableErrorDetail; bình thường
+        /// chỉ trả câu chung vì chi tiết có thể lộ chuỗi kết nối hay tên bảng.
+        /// </summary>
         private async Task WriteJsonAsync(HttpContext context, Exception error)
         {
             var response = context.Response;
@@ -84,7 +96,6 @@ namespace Fin.Presentation.Shared.Middlewares
                     }
                     else
                     {
-                        // Internal messages can leak connection strings or table names; clients only get a generic text.
                         body.Message = ErrorCodeEnum.COM_ERR_000.GetDescription();
                     }
                     break;

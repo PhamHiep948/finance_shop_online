@@ -1,3 +1,4 @@
+// Test chức năng dịch giao diện (gom chữ, lưu, xóa, kiểm tra dữ liệu).
 using Fin.Domain.Finance.Entities;
 using Fin.Model.Dto.Finance.Requests;
 using Fin.Model.Dto.Finance.Responses;
@@ -10,8 +11,10 @@ using Fin.Tests.Unit.Support;
 
 namespace Fin.Tests.Unit.Services
 {
+    /// <summary>Kiểm tra các handler và validator của từ điển dịch.</summary>
     public sealed class TranslationsTests
     {
+        /// <summary>Gọi handler lưu bản dịch.</summary>
         private static async Task<List<TranslationResponse>> SaveAsync(InMemoryTranslationUnitOfWork unitOfWork, params TranslationRequest[] items)
         {
             var result = await new SaveTranslationsHandler(unitOfWork)
@@ -20,6 +23,7 @@ namespace Fin.Tests.Unit.Services
             return result.Data!;
         }
 
+        /// <summary>Gọi handler gom chữ mới; trả về số chữ đã thêm.</summary>
         private static async Task<int> DiscoverAsync(InMemoryTranslationUnitOfWork unitOfWork, params string[] sources)
         {
             var result = await new DiscoverTranslationsHandler(unitOfWork)
@@ -28,6 +32,7 @@ namespace Fin.Tests.Unit.Services
             return result.Data!.Added;
         }
 
+        /// <summary>Chuẩn hóa chữ: bỏ khoảng trắng hai đầu, gộp khoảng trắng giữa.</summary>
         [Fact]
         public void Normalize_trims_and_collapses_whitespace()
         {
@@ -35,6 +40,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(string.Empty, Translation.Normalize(null));
         }
 
+        /// <summary>Mã SHA-256 cố định cho cùng chữ và khác nhau giữa các chữ.</summary>
         [Fact]
         public void Hash_is_stable_and_differs_per_source()
         {
@@ -43,6 +49,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(64, Translation.HashOf("Khoản thu").Length);
         }
 
+        /// <summary>Gom chữ chỉ thêm chữ chưa có, ở trạng thái chưa dịch.</summary>
         [Fact]
         public async Task Discover_adds_only_new_sources_untranslated()
         {
@@ -57,6 +64,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Null(unitOfWork.Rows.Single(x => x.Source == "Khoản chi").De);
         }
 
+        /// <summary>Không có chữ mới thì không lưu gì.</summary>
         [Fact]
         public async Task Discover_with_nothing_new_does_not_commit()
         {
@@ -67,6 +75,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(0, unitOfWork.Commits);
         }
 
+        /// <summary>Lưu bản dịch đã bỏ khoảng trắng; bản dịch trống lưu là NULL.</summary>
         [Fact]
         public async Task Save_sets_translation_trimmed_and_blank_as_null()
         {
@@ -82,6 +91,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Null(saved.Single(x => x.Source == "Khoản chi").De);
         }
 
+        /// <summary>Lưu bản dịch của chữ chưa có thì thêm dòng mới.</summary>
         [Fact]
         public async Task Save_adds_a_source_not_stored_yet()
         {
@@ -94,6 +104,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal("Bericht", row.De);
         }
 
+        /// <summary>Đánh dấu / bỏ đánh dấu "bỏ qua".</summary>
         [Fact]
         public async Task Save_marks_and_unmarks_ignored()
         {
@@ -104,6 +115,7 @@ namespace Fin.Tests.Unit.Services
             Assert.False(Assert.Single(await SaveAsync(unitOfWork, new TranslationRequest { Source = "Lily Flower Earrings", Ignored = false })).Ignored);
         }
 
+        /// <summary>Gửi cùng chữ hai lần thì giữ lần sau cùng.</summary>
         [Fact]
         public async Task Save_same_source_twice_keeps_the_last_one()
         {
@@ -116,6 +128,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal("Bericht", Assert.Single(saved).De);
         }
 
+        /// <summary>Danh sách từ điển sắp theo chữ gốc.</summary>
         [Fact]
         public async Task Query_returns_rows_sorted_by_source()
         {
@@ -128,6 +141,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(["Báo cáo", "Tổng cộng"], result.Data!.Select(x => x.Source).ToArray());
         }
 
+        /// <summary>Chữ gốc trống (hoặc toàn khoảng trắng) bị từ chối.</summary>
         [Theory]
         [InlineData("", false)]
         [InlineData("   ", false)]
@@ -140,6 +154,7 @@ namespace Fin.Tests.Unit.Services
                 new DiscoverTranslationsCommand { Sources = [source] }).IsValid);
         }
 
+        /// <summary>Từ chối chữ quá dài, bản dịch quá dài và lô quá 300 chữ.</summary>
         [Fact]
         public void Validators_reject_too_long_texts_and_too_big_batches()
         {
@@ -154,6 +169,7 @@ namespace Fin.Tests.Unit.Services
                 new DiscoverTranslationsCommand { Sources = Enumerable.Range(0, Translation.DiscoverBatchMax + 1).Select(i => $"chữ {i}").ToList() }).IsValid);
         }
 
+        /// <summary>Xóa chỉ các chữ được gửi lên.</summary>
         [Fact]
         public async Task Delete_removes_only_the_sources_sent()
         {
@@ -168,6 +184,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal("Tổng cộng", Assert.Single(unitOfWork.Rows).Source);
         }
 
+        /// <summary>Không có gì để xóa thì không lưu gì.</summary>
         [Fact]
         public async Task Delete_with_nothing_to_remove_does_not_commit()
         {

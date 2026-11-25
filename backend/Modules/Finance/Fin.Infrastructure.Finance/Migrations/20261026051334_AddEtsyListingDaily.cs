@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Migration EF (tự sinh): tạo bảng etsy_listing_daily (lượt xem sản phẩm Etsy theo ngày).
+using System;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 

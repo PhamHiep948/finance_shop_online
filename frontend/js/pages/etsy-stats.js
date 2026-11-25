@@ -2,22 +2,28 @@
 // Etsy chỉ cho tổng lượt xem / yêu thích từ lúc đăng, nên backend ghi lại số đó mỗi ngày; lượt xem theo khoảng ngày
 // là hiệu của hai ngày đã ghi. Khoảng bắt đầu trước ngày app ghi đầu tiên thì không tính được (chỉ có phần tăng từ ngày
 // đó, nhỏ hơn số thật nhiều), nên hiện tổng từ lúc đăng kèm phần tăng đã ghi được. Số bán tính theo khoảng thời gian chọn.
-// Tiền quảng cáo lấy từ sổ Etsy Payments; hết tháng, backend tự ghi tháng đó thành một khoản chi "Quảng cáo".
+// Tiền quảng cáo lấy từ sổ Etsy Payments; backend tự ghi / cập nhật mỗi giờ thành khoản chi "Quảng cáo" của từng tháng.
+/** Các nút chọn nhanh khoảng thời gian. */
 const ES_PRESETS = [["month", "Tháng này"], [3, "3 tháng"], [6, "6 tháng"], [12, "12 tháng"]];
-// Số bán lấy theo đơn Etsy: mỗi lần tối đa 1 năm (giới hạn của backend).
+/** Số bán lấy theo đơn Etsy: mỗi lần tối đa 1 năm (giới hạn của backend). */
 const ES_MAX_DAYS = 366;
+/** Số sản phẩm mỗi trang. */
 const ES_PAGE_SIZE = 20;
-// Tiêu chí sắp xếp sản phẩm: [khóa, nhãn, chiều mặc định]. Số thì cao → thấp trước, tên thì A → Z.
+/** Tiêu chí sắp xếp sản phẩm: [khóa, nhãn, chiều mặc định]. Số thì cao → thấp trước, tên thì A → Z. */
 const ES_SORTS = [
   ["views", "Lượt xem", "desc"], ["favorites", "Yêu thích", "desc"], ["sold", "Đã bán", "desc"],
   ["revenue", "Tiền hàng", "desc"], ["likeRate", "Tỷ lệ thích", "desc"], ["price", "Giá", "desc"], ["title", "Tên sản phẩm", "asc"],
 ];
+/** Trang Sản phẩm & Quảng cáo. */
 const EtsyStatsPage = {
   s: null,
 
+  /**
+   * Trạng thái ban đầu: khoảng 3 tháng (preset: "month" | 3 | 6 | 12 | "custom" = tự chọn từ ngày → đến ngày), sắp
+   * theo lượt xem, trang 1, chưa có dữ liệu.
+   */
   init() {
     this.s = {
-      // preset: "month" | 3 | 6 | 12 | "custom" (tự chọn từ ngày → đến ngày).
       preset: 3, from: "", to: "", sort: "views", sortDir: "desc", search: "", page: 1,
       status: null, listings: null, sales: null, fees: null, views: null,
       listingsError: "", salesError: "", feesError: "", viewsError: "",
@@ -25,8 +31,10 @@ const EtsyStatsPage = {
     };
   },
 
+  /** Không có gì cần dọn khi rời trang. */
   destroy() {},
 
+  /** Tháng yyyy-MM của một Date. */
   ym(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   },
@@ -70,6 +78,7 @@ const EtsyStatsPage = {
   /**
    * Tải dữ liệu: trạng thái kết nối, sản phẩm, số bán và tiền quảng cáo gọi cùng lúc, phần nào về trước hiện trước.
    * `all` = tải lại cả danh sách sản phẩm (mở trang, Làm mới); đổi ngày thì chỉ số bán và quảng cáo đổi theo.
+   * Kết quả của khoảng ngày cũ (đã đổi ngày trong lúc chờ) thì bỏ.
    */
   async load(all = true) {
     const s = this.s;
@@ -83,7 +92,6 @@ const EtsyStatsPage = {
     s.views = null;
     this.render(this.root);
     const show = () => { if (current.page === this) this.render(this.root); };
-    // Kết quả của khoảng ngày cũ (đã đổi ngày trong lúc chờ) thì bỏ.
     const same = () => s.rangeKey === key;
     const jobs = [
       etsyStatus().then((v) => { s.status = v; }, () => { s.status = null; }).finally(show),
@@ -159,10 +167,14 @@ const EtsyStatsPage = {
     }
   },
 
+  /** Định dạng số kiểu Việt Nam (1.234). */
   num(v) {
     return Number(v || 0).toLocaleString("vi-VN");
   },
 
+  /**
+   * HTML trạng thái kết nối Etsy: đang kiểm tra, chưa điền key / key lỗi, chưa kết nối, hoặc đã kết nối.
+   */
   statusHtml() {
     const st = this.s.status;
     if (this.s.loading && !st) return '<div class="etsy-status">Đang kiểm tra kết nối…</div>';
@@ -191,6 +203,7 @@ const EtsyStatsPage = {
       </div>`;
   },
 
+  /** HTML các ô tổng: lượt xem, yêu thích, số bán, tiền hàng, tiền quảng cáo… của khoảng đang chọn. */
   kpisHtml() {
     const s = this.s;
     const wait = '<span class="muted">…</span>';
@@ -318,6 +331,7 @@ const EtsyStatsPage = {
     return { pages, start, rows: rows.slice(start, start + ES_PAGE_SIZE) };
   },
 
+  /** HTML phân trang (trang đầu, cuối và 2 trang quanh trang hiện tại). */
   pagerHtml(total, pages) {
     const p = this.s.page;
     if (!total) return "";
@@ -333,6 +347,10 @@ const EtsyStatsPage = {
       </div>`;
   },
 
+  /**
+   * HTML bảng sản phẩm: lọc theo ô tìm kiếm, sắp xếp theo tiêu chí đang chọn, chia trang. Tiêu đề cột bấm được để sắp
+   * xếp; mũi tên cho biết cột và chiều đang dùng.
+   */
   listingsHtml() {
     const s = this.s;
     let body;
@@ -373,7 +391,6 @@ const EtsyStatsPage = {
     const viewsTitle = esc(this.periodViews() ? `Trong ${this.rangeLabel()}` : "Tổng từ lúc đăng sản phẩm");
     const isText = s.sort === "title";
     const dirLabel = s.sortDir === "asc" ? (isText ? "A → Z" : "Thấp → cao") : (isText ? "Z → A" : "Cao → thấp");
-    // Tiêu đề cột bấm được để sắp xếp; mũi tên cho biết cột và chiều đang dùng.
     const th = (key, label, cls = "", title = "") => {
       const on = s.sort === key;
       const arrow = on ? `<span class="es-sort-arrow${s.sortDir === "asc" ? " up" : ""}">${icon("chevron-down", 13)}</span>` : "";
@@ -415,6 +432,9 @@ const EtsyStatsPage = {
       </article>`;
   },
 
+  /**
+   * HTML bảng tiền quảng cáo theo tháng và trạng thái khoản chi tương ứng (đã ghi, đã sửa tay, đã xóa…).
+   */
   feesHtml() {
     const s = this.s;
     const thisMonth = this.ym(new Date());
@@ -472,12 +492,15 @@ const EtsyStatsPage = {
       </article>`;
   },
 
+  /**
+   * Vẽ trang và gắn sự kiện. Đã biết là chưa kết nối Etsy thì chỉ hiện hướng dẫn; còn lại vẽ ngay phần nào đã có dữ
+   * liệu. Ô tìm kiếm: chỉ vẽ lại bảng khi gõ, giữ nguyên con trỏ.
+   */
   render(root) {
     if (!root) return;
     this.root = root;
     const s = this.s;
     if (!s.loaded && !s.loading) { this.load(); return; }
-    // Đã biết là chưa kết nối Etsy thì chỉ hiện hướng dẫn; còn lại vẽ ngay phần nào đã có dữ liệu.
     const ready = s.status ? s.status.ready : true;
     const r = this.range();
     const seg = ES_PRESETS.map(([v, l]) => `<button type="button" class="rpt-seg-btn${s.preset === v ? " on" : ""}" data-action="preset" data-value="${v}">${l}</button>`).join("");
@@ -500,7 +523,6 @@ const EtsyStatsPage = {
       </div>
       ${ready ? `${this.kpisHtml()}${this.listingsHtml()}${this.feesHtml()}` : ""}`;
 
-    // Ô tìm kiếm: chỉ vẽ lại bảng khi gõ, giữ nguyên con trỏ.
     const keepFocus = (fn) => {
       const el = document.activeElement;
       const pos = el?.dataset?.field === "search" ? el.selectionStart : null;

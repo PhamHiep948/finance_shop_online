@@ -1,3 +1,4 @@
+// Handler xử lý: bảng tỷ giá theo tháng (tháng mới trước): tỷ giá tự nhập và trung bình ECB của từng tháng. Khoảng ngược thì tự
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.ErrorCodes;
 using Fin.Infrastructure.Shared.Wrappers;
@@ -7,6 +8,9 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.ExchangeRates.Queries.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: bảng tỷ giá theo tháng (tháng mới trước): tỷ giá tự nhập và trung bình ECB của từng tháng. Khoảng ngược thì tự
+    /// </summary>
     public sealed class GetRateTableHandler : IRequestHandler<GetRateTableQuery, Response<List<FxMonthRowResponse>>>
     {
         private const int MaxMonthsApart = 35;
@@ -14,12 +18,17 @@ namespace Fin.Service.Finance.UseCases.ExchangeRates.Queries.Handlers
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly IEcbRateProvider _ecbRates;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public GetRateTableHandler(IFinanceUnitOfWork unitOfWork, IEcbRateProvider ecbRates)
         {
             _unitOfWork = unitOfWork;
             _ecbRates = ecbRates;
         }
 
+        /// <summary>
+        /// Bảng tỷ giá theo tháng (tháng mới trước): tỷ giá tự nhập và trung bình ECB của từng tháng. Khoảng ngược thì tự
+        /// đảo; tối đa 36 tháng.
+        /// </summary>
         public async Task<Response<List<FxMonthRowResponse>>> Handle(GetRateTableQuery request, CancellationToken cancellationToken)
         {
             MonthKey.TryParse(request.From, out var start);

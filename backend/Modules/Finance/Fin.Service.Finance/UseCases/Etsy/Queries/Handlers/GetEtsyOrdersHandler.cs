@@ -1,3 +1,4 @@
+// Handler xử lý: lấy đơn Etsy để xem trước khi nhập: tối đa 1 năm mỗi lần → đổi thành dữ liệu khoản thu (giữ đúng loại tiền) →
 using System.Globalization;
 using Fin.Domain.Finance.Constants;
 using Fin.Infrastructure.Finance.Interfaces;
@@ -12,6 +13,9 @@ using Microsoft.Extensions.Options;
 
 namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: lấy đơn Etsy để xem trước khi nhập: tối đa 1 năm mỗi lần → đổi thành dữ liệu khoản thu (giữ đúng loại tiền) →
+    /// </summary>
     public sealed class GetEtsyOrdersHandler : IRequestHandler<GetEtsyOrdersQuery, Response<List<EtsyOrderDto>>>
     {
         private const int MaxDays = 366;
@@ -20,6 +24,7 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
         private readonly IEtsyClient _etsyClient;
         private readonly IOptionsMonitor<EtsyOptions> _options;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public GetEtsyOrdersHandler(IFinanceUnitOfWork unitOfWork, IEtsyClient etsyClient, IOptionsMonitor<EtsyOptions> options)
         {
             _unitOfWork = unitOfWork;
@@ -27,6 +32,10 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
             _options = options;
         }
 
+        /// <summary>
+        /// Lấy đơn Etsy để xem trước khi nhập: tối đa 1 năm mỗi lần → đổi thành dữ liệu khoản thu (giữ đúng loại tiền) →
+        /// đánh dấu đơn đã nhập → sắp mới nhất trước.
+        /// </summary>
         public async Task<Response<List<EtsyOrderDto>>> Handle(GetEtsyOrdersQuery request, CancellationToken cancellationToken)
         {
             var from = DateOnly.ParseExact(request.From!, FinanceConstants.IsoDateFormat, CultureInfo.InvariantCulture);

@@ -1,3 +1,4 @@
+// Chép dữ liệu form thêm / sửa vào entity khoản thu / chi.
 using System.Globalization;
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;

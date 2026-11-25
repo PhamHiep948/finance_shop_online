@@ -1,3 +1,4 @@
+// Test tiền xưởng / tiền ship lưu thành khoản chi với loại chi được chọn.
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Options;
@@ -47,6 +48,7 @@ namespace Fin.Tests.Unit.Services
         /// <summary>Khoản chi (chưa xóa) đang gắn với khoản thu <paramref name="incomeId"/>.</summary>
         private LedgerEntry Linked(long incomeId) => _unitOfWork.Entries.Single(x => x.LinkedIncomeId == incomeId && x.DeletedAt == null);
 
+        /// <summary>Khoản chi mới dùng đúng loại chi đã chọn.</summary>
         [Fact]
         public async Task Picked_category_is_used_for_a_new_cost()
         {
@@ -59,6 +61,9 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(material, Linked(incomeId).CategoryId);
         }
 
+        /// <summary>
+        /// Không chọn loại chi thì lấy "Tiền xưởng" (ngoài EU) / "Phí ship" (trong EU); chưa có loại đó thì tự tạo.
+        /// </summary>
         [Fact]
         public async Task No_category_picked_uses_the_default_by_sale_region()
         {
@@ -72,6 +77,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(CategoryId(CategoryKinds.Expense, "Phí ship"), Linked(inEu).CategoryId);
         }
 
+        /// <summary>Sửa tiền xưởng: chỉ đổi loại chi khi có chọn, không chọn thì giữ nguyên.</summary>
         [Fact]
         public async Task Editing_the_cost_changes_the_category_only_when_one_is_picked()
         {
@@ -87,6 +93,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(30m, Linked(incomeId).AmountAfterTax);
         }
 
+        /// <summary>Gửi id của loại thu (không phải loại chi) thì báo lỗi và không tạo khoản chi.</summary>
         [Fact]
         public async Task An_income_category_is_rejected()
         {

@@ -1,8 +1,12 @@
+// Phí quảng cáo Etsy theo tháng và theo khoảng ngày, kèm các loại phí trong Etsy Payments.
 namespace Fin.Model.Dto.Finance.Responses
 {
+    /// <summary>
+    /// Phí Etsy của khoảng ngày From..To (yyyy-MM-dd). Months gồm mọi tháng mà khoảng ngày chạm tới (cả tháng);
+    /// các số Range* chỉ tính trong đúng các ngày đó. Types = tổng tiền theo từng loại dòng trong Etsy Payments.
+    /// </summary>
     public sealed class EtsyFeesResponse
     {
-        // The chosen days (yyyy-MM-dd); Months covers every month they touch, the Range* totals only these days.
         public string From { get; set; } = string.Empty;
         public string To { get; set; } = string.Empty;
         public decimal RangeAds { get; set; }
@@ -12,10 +16,11 @@ namespace Fin.Model.Dto.Finance.Responses
         public List<EtsyFeeTypeDto> Types { get; set; } = [];
     }
 
+    /// <summary>Phí quảng cáo của một tháng và trạng thái khoản chi tương ứng trong Khoản chi.</summary>
     public sealed class EtsyAdsMonthDto
     {
         public string Month { get; set; } = string.Empty;
-        // Advertising charged in the Etsy Payments currency: Etsy Ads + Offsite Ads − credits Etsy gave back.
+        /// <summary>Phí quảng cáo theo loại tiền Etsy Payments: Etsy Ads + Offsite Ads − tiền Etsy hoàn lại.</summary>
         public decimal Ads { get; set; }
         public decimal EtsyAds { get; set; }
         public decimal OffsiteAds { get; set; }
@@ -32,9 +37,12 @@ namespace Fin.Model.Dto.Finance.Responses
         /// <summary>Loại tiền của <see cref="StoredAmount"/>.</summary>
         public string StoredCurrency { get; set; } = "USD";
 
-        // A month that has not ended yet may still receive charges, so it cannot be imported.
+        /// <summary>Tháng đã hết chưa; tháng chưa hết vẫn có thể phát sinh thêm phí.</summary>
         public bool Complete { get; set; }
-        // The expense of this month (deleted ones included), its amount, and whether the user changed it or deleted it.
+        /// <summary>
+        /// Tháng đã có khoản chi chưa (kể cả khoản đã xóa). ExpenseId / ExpenseAmount / ExpenseCurrency là khoản chi đó;
+        /// Edited = người dùng đã sửa tay, Deleted = đã xóa.
+        /// </summary>
         public bool Imported { get; set; }
         public long? ExpenseId { get; set; }
         public decimal? ExpenseAmount { get; set; }
@@ -43,12 +51,13 @@ namespace Fin.Model.Dto.Finance.Responses
         public bool Deleted { get; set; }
     }
 
+    /// <summary>Tổng tiền của một loại dòng trong Etsy Payments (theo loại và loại tiền).</summary>
     public sealed class EtsyFeeTypeDto
     {
         public string LedgerType { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public int Count { get; set; }
-        // Money in (+) and out (-) of the Etsy Payments account for this type.
+        /// <summary>Tiền vào (+) và ra (−) của tài khoản Etsy Payments với loại này.</summary>
         public decimal Amount { get; set; }
         public string Currency { get; set; } = "USD";
         public bool IsAds { get; set; }

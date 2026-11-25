@@ -1,3 +1,4 @@
+// Handler xử lý: lấy thông tin file của một chứng từ (đường dẫn, loại, tên gốc, xem trực tiếp được không); không có dòng hoặc
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.ErrorCodes;
 using Fin.Infrastructure.Shared.Wrappers;
@@ -7,17 +8,25 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Attachments.Queries.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: lấy thông tin file của một chứng từ (đường dẫn, loại, tên gốc, xem trực tiếp được không); không có dòng hoặc
+    /// </summary>
     public sealed class GetAttachmentFileHandler : IRequestHandler<GetAttachmentFileQuery, Response<AttachmentFileResponse>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly IAttachmentFileStore _fileStore;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public GetAttachmentFileHandler(IFinanceUnitOfWork unitOfWork, IAttachmentFileStore fileStore)
         {
             _unitOfWork = unitOfWork;
             _fileStore = fileStore;
         }
 
+        /// <summary>
+        /// Lấy thông tin file của một chứng từ (đường dẫn, loại, tên gốc, xem trực tiếp được không); không có dòng hoặc
+        /// file đã mất thì báo không tìm thấy.
+        /// </summary>
         public async Task<Response<AttachmentFileResponse>> Handle(GetAttachmentFileQuery request, CancellationToken cancellationToken)
         {
             var attachment = await _unitOfWork.AttachmentRepository.GetByIdAsync(request.Id, cancellationToken);

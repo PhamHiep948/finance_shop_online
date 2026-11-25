@@ -1,3 +1,4 @@
+// Tạo danh mục mặc định khi database còn trống và chuyển dữ liệu phạm vi kiểu cũ.
 using System.Globalization;
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Fin.Infrastructure.Finance.Seed
 {
+    /// <summary>Tạo dữ liệu mặc định: loại thu, loại chi, phạm vi khoản chi.</summary>
     public sealed class FinanceSeeder
     {
         private const string LegacyDomestic = "DOMESTIC";
@@ -25,21 +27,28 @@ namespace Fin.Infrastructure.Finance.Seed
         private readonly FinanceContext _context;
         private readonly ILogger<FinanceSeeder> _logger;
 
+        /// <summary>Nhận DbContext và logger.</summary>
         public FinanceSeeder(FinanceContext context, ILogger<FinanceSeeder> logger)
         {
             _context = context;
             _logger = logger;
         }
 
+        /// <summary>
+        /// Luồng: tạo loại thu → loại chi → phạm vi (mỗi loại chỉ tạo khi loại đó chưa có dòng nào, nên người dùng xóa
+        /// "Nội địa" thì lần chạy sau không bị tạo lại) → đổi phạm vi kiểu cũ sang id.
+        /// </summary>
         public async Task SeedAsync(CancellationToken cancellationToken)
         {
             await SeedKindAsync(CategoryKinds.Income, IncomeCategories, cancellationToken);
             await SeedKindAsync(CategoryKinds.Expense, ExpenseCategories, cancellationToken);
-            // Scopes are seeded only once: a user who deletes "Nội địa" must not see it come back on the next run.
             await SeedKindAsync(CategoryKinds.Scope, [ScopeDomestic, ScopeInternational], cancellationToken);
             await ConvertLegacyScopesAsync(cancellationToken);
         }
 
+        /// <summary>
+        /// Thêm các tên mặc định của một loại nếu loại đó đang trống. Lưu từng dòng một để id tự tăng đúng thứ tự khai báo.
+        /// </summary>
         private async Task SeedKindAsync(string kind, IReadOnlyList<string> names, CancellationToken cancellationToken)
         {
             if (await _context.Categories.AnyAsync(x => x.Kind == kind, cancellationToken))
@@ -50,15 +59,17 @@ namespace Fin.Infrastructure.Finance.Seed
             foreach (var name in names)
             {
                 _context.Categories.Add(new Category { Kind = kind, Name = name });
-                // One SaveChanges per row keeps the auto-increment ids in the declared order.
                 await _context.SaveChangesAsync(cancellationToken);
             }
             _logger.LogInformation("Seeded {Count} default categories of kind {Kind}", names.Count, kind);
         }
 
+        /// <summary>
+        /// Dữ liệu cũ lưu phạm vi là DOMESTIC / INTERNATIONAL; nay phạm vi là danh mục sửa được, khoản chi lưu id của nó.
+        /// Đổi các khoản dùng mã cũ sang id của phạm vi "Nội địa" / "Quốc tế" (nếu hai phạm vi này còn).
+        /// </summary>
         private async Task ConvertLegacyScopesAsync(CancellationToken cancellationToken)
         {
-            // Old rows stored the scope as DOMESTIC / INTERNATIONAL; scopes are now editable rows referenced by id.
             foreach (var (legacyCode, scopeName) in new[] { (LegacyDomestic, ScopeDomestic), (LegacyInternational, ScopeInternational) })
             {
                 var scopeId = await _context.Categories

@@ -1,30 +1,40 @@
 // Sinh dữ liệu mock (khoản thu/chi từ 01/06/2026 đến hôm nay).
-//   node database/seed-mock.js            -> gửi thẳng vào API (backend phải đang chạy ở localhost:5000)
-//   node database/seed-mock.js --sql      -> chỉ ghi file database/mock_data.sql để import bằng phpMyAdmin
+// node database/seed-mock.js            -> gửi thẳng vào API (backend phải đang chạy ở localhost:5000)
+// node database/seed-mock.js --sql      -> chỉ ghi file database/mock_data.sql để import bằng phpMyAdmin
 const fs = require("fs");
 const path = require("path");
 
+/** Địa chỉ API (đổi bằng biến môi trường API_URL) và khoảng ngày sinh dữ liệu. */
 const API = process.env.API_URL || "http://localhost:5000/api/v1";
 const START = new Date(2026, 5, 1);
 const END = new Date();
 
-// Bộ sinh số ngẫu nhiên có seed để lần nào chạy cũng ra cùng dữ liệu.
+/** Bộ sinh số ngẫu nhiên có seed để lần nào chạy cũng ra cùng dữ liệu. */
 let seed = 20260601;
 const rand = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+/** Chọn ngẫu nhiên một phần tử của mảng. */
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+/** Số nguyên ngẫu nhiên trong khoảng a..b. */
 const between = (a, b) => a + Math.floor(rand() * (b - a + 1));
 const r2 = (n) => Math.round(n * 100) / 100;
+/** Ngày dạng yyyy-MM-dd. */
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+/** Sản phẩm mẫu: tên và đơn giá. */
 const PRODUCTS = [
   ["Lily Flower Crochet Bouquet", 12.9], ["Tulip Crochet Keychain", 5.49], ["Sunflower Hair Clip", 6.5],
   ["Mini Amigurumi Bear", 18], ["Rose Crochet Bouquet (5 stems)", 24.9], ["Daisy Tote Bag", 29],
   ["Lavender Crochet Pot", 15.5], ["Cherry Blossom Brooch", 7.9], ["Crochet Cat Plush", 21],
   ["Custom Name Bouquet", 34],
 ];
+/** Kênh bán (Etsy lặp nhiều lần để chiếm phần lớn). */
 const CHANNELS = ["ETSY_STORE", "ETSY_STORE", "ETSY_STORE", "WEBSITE_DIRECT", "INSTAGRAM_SHOP", "LOCAL_MARKET", "B2B_WHOLESALE"];
+/** Khoản thu khác (không phải bán hàng): tên, số tiền nhỏ nhất, lớn nhất. */
 const OTHER_INCOME = [["Workshop móc len cuối tuần", 60, 120], ["Hoàn phí vận chuyển từ Etsy", 5, 18], ["Bán len thừa cho khách quen", 15, 40]];
 
+/**
+ * Sinh một khoản thu bán hàng ngẫu nhiên cho ngày `date` (sản phẩm, số lượng, giảm giá, ship, khu vực…).
+ */
 function incomeRow(date) {
   const [name, unit] = pick(PRODUCTS);
   const qty = rand() < 0.7 ? 1 : between(2, 4);
@@ -45,11 +55,13 @@ function incomeRow(date) {
   };
 }
 
+/** Sinh một khoản thu khác (workshop, hoàn phí…) cho ngày `date`. */
 function otherIncomeRow(date) {
   const [name, min, max] = pick(OTHER_INCOME);
   return { date, description: name, categoryId: 2, amount: between(min, max), taxPercent: 0, referenceCode: `TK-${between(1000, 9999)}`, note: "" };
 }
 
+/** Khoản chi mẫu theo loại chi: tên, bên nhận, số tiền nhỏ nhất, lớn nhất. */
 const EXPENSES = {
   3: [["Len cotton milk 50 cuộn", "Len Việt Store", 45, 90], ["Kim móc & phụ kiện", "Shopee - Kim Móc Xinh", 12, 30]],
   4: [["Hộp quà kraft + giấy lụa", "Bao Bì An Phát", 20, 45], ["Sticker cảm ơn in logo", "In Nhanh 24h", 10, 25]],
@@ -57,8 +69,10 @@ const EXPENSES = {
   6: [["Quảng cáo Etsy Ads", "Etsy Ads", 20, 50], ["Chạy quảng cáo Instagram", "Meta Ads", 25, 60]],
   7: [["Phí giao dịch Etsy", "Etsy Inc.", 15, 40], ["Phí cổng thanh toán PayPal", "PayPal", 5, 15]],
 };
+/** Phạm vi theo bên nhận (bên không có trong danh sách là nội địa). */
 const PAYEE_SCOPE = { "DHL Express": "INTERNATIONAL", "Etsy Shipping Labels": "INTERNATIONAL", "Etsy Ads": "INTERNATIONAL", "Meta Ads": "INTERNATIONAL", "Etsy Inc.": "INTERNATIONAL", PayPal: "INTERNATIONAL" };
 
+/** Tạo một khoản chi với các thông tin cho trước. */
 function expenseRow(date, categoryId, name, payee, amount, taxPercent, paymentMethod) {
   return {
     date, description: name, categoryId, amount: r2(amount), taxPercent,
@@ -66,6 +80,10 @@ function expenseRow(date, categoryId, name, payee, amount, taxPercent, paymentMe
   };
 }
 
+/**
+ * Sinh toàn bộ dữ liệu: mỗi ngày 0–2 đơn (cuối tuần thêm 1), thỉnh thoảng có khoản thu khác; chi cố định theo ngày
+ * trong tháng (thuê mặt bằng, lương, Internet, dụng cụ) và chi ngẫu nhiên theo loại.
+ */
 function build() {
   const incomes = [];
   const expenses = [];
@@ -90,9 +108,12 @@ function build() {
   return { incomes, expenses };
 }
 
+/** Các trường đưa vào cột JSON details. */
 const DETAIL_KEYS = ["referenceCode", "unitPrice", "itemTotal", "discountAmount", "discountCode", "subtotal", "shippingAmount", "taxAmount", "note"];
+/** Số sau thuế của khoản mock. */
 const afterTax = (r) => r2(r.amount * (1 + r.taxPercent / 100));
 
+/** Đổi dữ liệu thành file SQL (một câu INSERT nhiều dòng) để import bằng phpMyAdmin. */
 function toSql({ incomes, expenses }) {
   const q = (v) => (v === undefined || v === null || v === "" ? "NULL" : typeof v === "number" ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
   const rows = [...incomes.map((r) => ["INCOME", r]), ...expenses.map((r) => ["EXPENSE", r])].map(([kind, r]) => {
@@ -109,6 +130,7 @@ ${rows.join(",\n")};
 `;
 }
 
+/** Gửi một khoản lên API; lỗi HTTP thì báo lỗi. */
 async function post(kind, r) {
   const res = await fetch(`${API}/${kind}`, {
     method: "POST",
@@ -119,6 +141,7 @@ async function post(kind, r) {
   return res.json();
 }
 
+/** Chạy: sinh dữ liệu → ghi mock_data.sql → (trừ khi có --sql) gửi từng khoản lên API. */
 (async () => {
   const data = build();
   fs.writeFileSync(path.join(__dirname, "mock_data.sql"), toSql(data), "utf8");

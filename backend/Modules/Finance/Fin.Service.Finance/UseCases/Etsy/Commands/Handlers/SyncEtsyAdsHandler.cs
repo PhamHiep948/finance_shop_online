@@ -1,3 +1,4 @@
+// Handler xử lý: cập nhật khoản chi quảng cáo theo Etsy cho mọi tháng mà khoảng ngày chạm tới (khoảng ngược thì tự đảo).
 using System.Globalization;
 using Fin.Infrastructure.Shared.Wrappers;
 using Fin.Model.Dto.Finance.Responses;
@@ -7,15 +8,22 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Etsy.Commands.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: cập nhật khoản chi quảng cáo theo Etsy cho mọi tháng mà khoảng ngày chạm tới (khoảng ngược thì tự đảo).
+    /// </summary>
     public sealed class SyncEtsyAdsHandler : IRequestHandler<SyncEtsyAdsCommand, Response<EtsyAdsSyncResponse>>
     {
         private readonly EtsyAdsImporter _importer;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public SyncEtsyAdsHandler(EtsyAdsImporter importer)
         {
             _importer = importer;
         }
 
+        /// <summary>
+        /// Cập nhật khoản chi quảng cáo theo Etsy cho mọi tháng mà khoảng ngày chạm tới (khoảng ngược thì tự đảo).
+        /// </summary>
         public async Task<Response<EtsyAdsSyncResponse>> Handle(SyncEtsyAdsCommand request, CancellationToken cancellationToken)
         {
             var from = DateOnly.ParseExact(request.From!, FinanceConstants.IsoDateFormat, CultureInfo.InvariantCulture);

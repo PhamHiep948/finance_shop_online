@@ -1,13 +1,15 @@
+// Test dịch giao diện: chuẩn hóa chữ, khuôn số {0}, tra từ điển, gom chữ mới, trang Bản dịch.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { loadScripts } = require("./load");
 
+/** Các tên cần lấy ra từ script để test. */
 const NAMES = ["i18n", "i18nNormalize", "i18nWorthy", "i18nTemplate", "i18nFill", "i18nLookup", "i18nSetDictionary", "i18nFlush",
   "pdfTextFn", "PDF_TEXT_GROUPS", "PDF_TEXT_DEFAULTS"];
 
-/** Nạp lại script cho mỗi test; `calls` ghi lại các lần gọi API. */
+/** Nạp i18n với ngôn ngữ `lang`, từ điển `rows` và API giả ghi lại các lần gọi. */
 function setup({ lang = "vi", rows = [] } = {}) {
   const calls = [];
   const api = async (url, opts) => { calls.push({ url, body: opts?.body }); return []; };
@@ -87,7 +89,7 @@ test("PDF: tiếng Việt mặc định, tiếng Đức lấy từ cùng từ đ
   assert.equal(x.pdfTextFn("vi")("title"), "Báo cáo tài chính");
   assert.equal(x.pdfTextFn("de")("title"), "Finanzbericht");
   assert.equal(x.pdfTextFn("de")("page", 2, 5), "Seite 2 von 5");
-  assert.equal(x.pdfTextFn("de")("kpiIncome"), "Tổng doanh thu"); // chưa dịch
+  assert.equal(x.pdfTextFn("de")("kpiIncome"), "Tổng doanh thu");
   assert.equal(x.pdfTextFn("vi")("txCount", 0), "0 thu · {1} chi");
 });
 
@@ -102,6 +104,7 @@ test("danh mục chữ PDF: mã không trùng, chữ không rỗng, đủ mọi 
   used.forEach((key) => assert.ok(key in PDF_TEXT_DEFAULTS, `thiếu chữ "${key}"`));
 });
 
+/** Nạp trang Bản dịch để test các hàm xử lý ký hiệu chỗ điền số. */
 function cmsSetup() {
   return loadScripts(["js/format.js", "js/store.js", "js/i18n.js", "js/pages/report-export.js", "js/pages/translations.js"], { api: async () => [] })(
     ["trExamples", "trShow", "trParse", "trMissing", "trSourceHtml"],
@@ -116,12 +119,12 @@ test("trang Bản dịch: mỗi chỗ {0}, {1}… hiện một số ví dụ kh�
   assert.equal(x.trShow("{0} Einnahmen · {1} Ausgaben", ["97", "44"]), "97 Einnahmen · 44 Ausgaben");
 });
 
+/** Mỗi ký hiệu thay đúng chỗ của nó, kể cả khi bản dịch có số thường hoặc đảo thứ tự. */
 test("trang Bản dịch: bản dịch gõ kèm số liệu ví dụ được lưu lại dạng {0}, {1}, kể cả khi đảo thứ tự", () => {
   const x = cmsSetup();
   const ex = x.trExamples("Tháng có doanh thu cao nhất: {0} với {1}.");
   assert.equal(x.trParse("Umsatzstärkster Monat: [1] mit [2].", ex), "Umsatzstärkster Monat: {0} mit {1}.");
   assert.equal(x.trParse("[2] im [1]", ex), "{1} im {0}");
-  // Mỗi ký hiệu thay đúng chỗ của nó, kể cả khi bản dịch có số thường.
   const ex2 = x.trExamples("Hiển thị {0} – {1} trên tổng số {2} bản ghi");
   assert.equal(x.trParse("[1] – [2] von [3] Einträgen (1 Seite)", ex2), "{0} – {1} von {2} Einträgen (1 Seite)");
 });
@@ -146,10 +149,10 @@ test("tên nhóm người dùng tự thêm thì không dịch, không gom; tên 
   x.i18nSetDictionary([{ source: "Trang sức", de: "Schmuck" }, { source: "Vận chuyển", de: "Versand" }]);
   x.INCOME_CATEGORIES.push({ id: 30, name: "Trang sức" });
   x.EXPENSE_CATEGORIES.push({ id: 31, name: "Vận chuyển" });
-  x.emitStore(); // như sau reload(): dựng lại danh sách tên
+  x.emitStore();
   assert.equal(x.i18nLookup("Trang sức"), null);
   assert.equal(x.i18nLookup("Vận chuyển"), "Versand");
-  x.i18nLookup("Móc khóa"); // chưa phải tên nhóm: vẫn gom
+  x.i18nLookup("Móc khóa");
   x.INCOME_CATEGORIES.push({ id: 32, name: "Thiệp" });
   x.emitStore();
   x.i18nLookup("Thiệp");

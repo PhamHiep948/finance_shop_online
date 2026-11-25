@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Migration EF (tự sinh): tạo bảng translations (từ điển dịch giao diện).
+using System;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 

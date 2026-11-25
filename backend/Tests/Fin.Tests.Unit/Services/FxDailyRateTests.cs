@@ -1,3 +1,4 @@
+// Test tỷ giá tự nhập theo ngày, lịch tỷ giá và tỷ giá hôm nay.
 using Fin.Service.Finance.UseCases.ExchangeRates.Commands;
 using Fin.Service.Finance.UseCases.ExchangeRates.Commands.Handlers;
 using Fin.Service.Finance.UseCases.ExchangeRates.Queries;
@@ -7,11 +8,13 @@ using Fin.Tests.Unit.Support;
 
 namespace Fin.Tests.Unit.Services
 {
+    /// <summary>Kiểm tra lưu / xóa tỷ giá ngày, lịch theo ngày, tỷ giá hôm nay và kiểm tra dữ liệu nhập.</summary>
     public sealed class FxDailyRateTests
     {
         private readonly InMemoryFinanceUnitOfWork _unitOfWork = new();
         private readonly FakeEcbRateProvider _ecb = new();
 
+        /// <summary>Gọi handler lưu tỷ giá của một ngày.</summary>
         private async Task SetAsync(string date, decimal rate)
         {
             var result = await new SetDailyRateHandler(_unitOfWork).Handle(new SetDailyRateCommand { Date = date, EurToUsd = rate }, CancellationToken.None);
@@ -20,6 +23,7 @@ namespace Fin.Tests.Unit.Services
 
         // ---- Lưu / sửa / xóa
 
+        /// <summary>Lưu ngày mới thì thêm, lưu lại thì cập nhật.</summary>
         [Fact]
         public async Task Setting_a_day_adds_it_and_setting_it_again_updates_it()
         {
@@ -30,6 +34,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal((new DateOnly(2026, 10, 15), 1.18m), (rate.Date, rate.EurToUsd));
         }
 
+        /// <summary>Tỷ giá làm tròn 6 chữ số.</summary>
         [Fact]
         public async Task The_rate_is_rounded_to_six_decimals()
         {
@@ -38,6 +43,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(1.123457m, _unitOfWork.DailyRates.Single().EurToUsd);
         }
 
+        /// <summary>Xóa một ngày chỉ xóa đúng ngày đó.</summary>
         [Fact]
         public async Task Deleting_a_day_removes_only_that_day()
         {
@@ -49,6 +55,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(new DateOnly(2026, 10, 16), Assert.Single(_unitOfWork.DailyRates).Date);
         }
 
+        /// <summary>Xóa ngày chưa có hoặc viết sai dạng thì báo đúng mã lỗi.</summary>
         [Theory]
         [InlineData("2026-10-15", "FX_ERR_005")]
         [InlineData("15/10/2026", "FX_ERR_004")]
@@ -61,6 +68,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(0, _unitOfWork.Commits);
         }
 
+        /// <summary>Danh sách tỷ giá ngày sắp ngày mới trước.</summary>
         [Fact]
         public async Task All_daily_rates_are_listed_newest_first()
         {
@@ -74,6 +82,7 @@ namespace Fin.Tests.Unit.Services
 
         // ---- Lịch theo ngày
 
+        /// <summary>Lịch có đủ mọi ngày của tháng, kèm tỷ giá thực dùng và nguồn.</summary>
         [Fact]
         public async Task The_calendar_has_every_day_of_the_month_with_the_rate_in_use()
         {
@@ -95,6 +104,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(((decimal?)null, (decimal?)null, 1.16m, "MONTHLY"), (other.Manual, other.Ecb, other.Used, other.Source));
         }
 
+        /// <summary>Tháng không có tỷ giá tự nhập nào thì dùng 1 EUR = 1 USD.</summary>
         [Fact]
         public async Task A_month_without_any_typed_rate_uses_one_to_one()
         {
@@ -106,6 +116,7 @@ namespace Fin.Tests.Unit.Services
 
         // ---- Tỷ giá hôm nay (24/10/2026)
 
+        /// <summary>Gọi handler tỷ giá hôm nay (24/10/2026).</summary>
         private async Task<Fin.Model.Dto.Finance.Responses.FxCurrentResponse> CurrentAsync()
         {
             var result = await new GetCurrentRateHandler(_unitOfWork, _ecb, new FixedTimeProvider(new DateTime(2026, 10, 24, 10, 0, 0)))
@@ -113,6 +124,7 @@ namespace Fin.Tests.Unit.Services
             return result.Data!;
         }
 
+        /// <summary>Hôm nay có tỷ giá riêng thì dùng trước.</summary>
         [Fact]
         public async Task Today_uses_its_own_rate_first()
         {
@@ -123,6 +135,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal((1.25m, 0.8m, "2026-10-24", true, false), (current.EurToUsd, current.UsdToEur, current.Date, current.Manual, current.Auto));
         }
 
+        /// <summary>Hôm nay không có tỷ giá riêng thì dùng tỷ giá tháng.</summary>
         [Fact]
         public async Task Today_without_its_own_rate_uses_the_month()
         {
@@ -133,6 +146,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal((1.16m, "2026-10", true), (current.EurToUsd, current.Date, current.Manual));
         }
 
+        /// <summary>Không có tỷ giá tự nhập nào thì dùng tỷ giá ECB.</summary>
         [Fact]
         public async Task Without_any_typed_rate_today_uses_ecb()
         {
@@ -145,6 +159,7 @@ namespace Fin.Tests.Unit.Services
 
         // ---- Kiểm tra dữ liệu nhập
 
+        /// <summary>Tỷ giá ngày cần ngày dạng yyyy-MM-dd và giá trị trong khoảng 0,5 – 3.</summary>
         [Theory]
         [InlineData("2026-10-15", 1.1712, true)]
         [InlineData("2026-10-15", 0.5, true)]
@@ -162,6 +177,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(valid, new SetDailyRateValidator().Validate(command).IsValid);
         }
 
+        /// <summary>Lịch tỷ giá cần tháng dạng yyyy-MM.</summary>
         [Theory]
         [InlineData("2026-10", true)]
         [InlineData("2026-13", false)]

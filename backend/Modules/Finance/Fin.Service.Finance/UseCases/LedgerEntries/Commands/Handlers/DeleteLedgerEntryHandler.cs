@@ -1,3 +1,4 @@
+// Handler xử lý: chuyển khoản vào thùng rác (xóa mềm) và ghi lịch sử; kỳ đã khóa thì không xóa được. Xóa khoản thu thì tiền xưởng /
 using Fin.Domain.Finance.Constants;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.ErrorCodes;
@@ -7,6 +8,9 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: chuyển khoản vào thùng rác (xóa mềm) và ghi lịch sử; kỳ đã khóa thì không xóa được. Xóa khoản thu thì tiền xưởng /
+    /// </summary>
     public sealed class DeleteLedgerEntryHandler : IRequestHandler<DeleteLedgerEntryCommand, Response<bool>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
@@ -14,6 +18,7 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
         private readonly AuditTrail _auditTrail;
         private readonly TimeProvider _timeProvider;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public DeleteLedgerEntryHandler(IFinanceUnitOfWork unitOfWork, PeriodLockPolicy periodLock, AuditTrail auditTrail, TimeProvider timeProvider)
         {
             _unitOfWork = unitOfWork;
@@ -22,6 +27,10 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
             _timeProvider = timeProvider;
         }
 
+        /// <summary>
+        /// Chuyển khoản vào thùng rác (xóa mềm) và ghi lịch sử; kỳ đã khóa thì không xóa được. Xóa khoản thu thì tiền xưởng /
+        /// tiền ship gắn với nó cũng vào thùng rác theo, trừ khi kỳ của khoản chi đó đã khóa.
+        /// </summary>
         public async Task<Response<bool>> Handle(DeleteLedgerEntryCommand request, CancellationToken cancellationToken)
         {
             var entry = await _unitOfWork.LedgerEntryRepository.GetAsync(request.Kind, request.Id, cancellationToken);
@@ -40,7 +49,6 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
 
             if (entry.Kind == LedgerKinds.Income)
             {
-                // The factory / shipping cost of an income goes to the trash with it, unless its own period is locked.
                 foreach (var linked in await _unitOfWork.LedgerEntryRepository.GetLinkedExpensesAsync(entry.Id, false, cancellationToken))
                 {
                     if (_periodLock.IsLocked(linked.Date))

@@ -1,3 +1,4 @@
+// Lưu tiền xưởng / tiền ship của khoản thu thành khoản chi gắn kèm.
 using System.Globalization;
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
@@ -26,6 +27,7 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
         private readonly AuditTrail _auditTrail;
         private readonly TimeProvider _timeProvider;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public SetIncomeCostHandler(IFinanceUnitOfWork unitOfWork, PeriodLockPolicy periodLock, AuditTrail auditTrail, TimeProvider timeProvider)
         {
             _unitOfWork = unitOfWork;

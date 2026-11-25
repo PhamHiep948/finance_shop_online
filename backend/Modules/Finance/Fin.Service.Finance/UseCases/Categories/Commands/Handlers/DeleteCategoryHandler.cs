@@ -1,3 +1,4 @@
+// Handler xử lý: xóa danh mục.
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Interfaces;
@@ -8,17 +9,24 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Categories.Commands.Handlers
 {
+    /// <summary>Handler MediatR: xóa danh mục.</summary>
     public sealed class DeleteCategoryHandler : IRequestHandler<DeleteCategoryCommand, Response<bool>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly AuditTrail _auditTrail;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public DeleteCategoryHandler(IFinanceUnitOfWork unitOfWork, AuditTrail auditTrail)
         {
             _unitOfWork = unitOfWork;
             _auditTrail = auditTrail;
         }
 
+        /// <summary>
+        /// Xóa danh mục.
+        /// Phạm vi: xóa được ngay (xem DeleteScopeAsync). Loại thu / chi: không xóa được khi còn khoản đang dùng hoặc còn khoản
+        /// trong thùng rác thuộc loại đó; không còn thì xóa và ghi lịch sử.
+        /// </summary>
         public async Task<Response<bool>> Handle(DeleteCategoryCommand request, CancellationToken cancellationToken)
         {
             var kind = CategoryKinds.FromRoute(request.Type);
@@ -53,7 +61,10 @@ namespace Fin.Service.Finance.UseCases.Categories.Commands.Handlers
             return Response<bool>.Ok(true);
         }
 
-        // Scopes can be deleted freely: entries that used one (trash included) simply lose their scope.
+        /// <summary>
+        /// Xóa phạm vi: các khoản đang dùng nó (kể cả trong thùng rác) chỉ bị để trống phạm vi; xóa và ghi lịch sử trong
+        /// một transaction.
+        /// </summary>
         private async Task<bool> DeleteScopeAsync(Category scope, CancellationToken cancellationToken)
         {
             return await _unitOfWork.ExecuteInTransactionAsync(async () =>

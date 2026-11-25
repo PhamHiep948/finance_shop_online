@@ -1,4 +1,5 @@
 // Trang Lịch sử chỉnh sửa (#/history). Có thể mở sẵn bộ lọc theo một khoản: #/history?type=EXPENSE&id=12
+/** Tên hiển thị và màu của từng loại thao tác. */
 const AUDIT_ACTIONS = {
   CREATE: { text: "Đã thêm", icon: "plus", tone: "create" },
   UPDATE: { text: "Đã sửa", icon: "pencil", tone: "update" },
@@ -8,6 +9,7 @@ const AUDIT_ACTIONS = {
   ATTACH_ADD: { text: "Đã đính kèm chứng từ vào", icon: "paperclip", tone: "attach" },
   ATTACH_DELETE: { text: "Đã xóa chứng từ của", icon: "paperclip", tone: "delete" },
 };
+/** Tên tiếng Việt của các trường trong lịch sử. */
 const AUDIT_FIELDS = {
   name: "Tên loại", date: "Ngày", description: "Nội dung", categoryId: "Loại", amount: "Số tiền trước thuế",
   taxPercent: "% thuế", amountAfterTax: "Sau thuế", orderCode: "Mã đơn", saleRegion: "Khu vực bán",
@@ -16,6 +18,7 @@ const AUDIT_FIELDS = {
   discountAmount: "Giảm giá", discountCode: "Mã giảm giá", subtotal: "Thành tiền", shippingAmount: "Vận chuyển",
   taxAmount: "Thuế (tiền)", note: "Ghi chú", invoiceId: "ID hóa đơn", currencyCode: "Loại tiền",
 };
+/** Các trường là số tiền (hiện kèm $ / €). */
 const AUDIT_MONEY = ["amount", "amountAfterTax", "unitPrice", "itemTotal", "discountAmount", "subtotal", "shippingAmount", "taxAmount"];
 
 /** Số tiền lưu theo loại tiền lúc nhập (`ccy`); lịch sử cũ không ghi loại tiền là USD. */
@@ -35,12 +38,14 @@ function auditValue(field, v, ccy = "USD") {
   return esc(v);
 }
 
+/** Tên loại đối tượng của dòng lịch sử: khoản thu, khoản chi hoặc loại danh mục. */
 function auditEntityText(item) {
   if (item.entityType === "INCOME") return "khoản thu";
   if (item.entityType === "EXPENSE") return "khoản chi";
   return (item.detail || "loại").toLowerCase();
 }
 
+/** Nhãn nhóm theo ngày: "Hôm nay", "Hôm qua" hoặc ngày cụ thể. */
 function auditDayLabel(date) {
   const d = new Date(date);
   const key = localISO(d);
@@ -52,9 +57,11 @@ function auditDayLabel(date) {
   return d.toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
+/** Trang Lịch sử chỉnh sửa. */
 const HistoryPage = {
   s: null,
 
+  /** Trạng thái ban đầu: trang 1, bộ lọc trống. */
   init() {
     this.s = {
       entityType: "", action: "", from: "", to: "", search: "", entityId: "",
@@ -62,8 +69,10 @@ const HistoryPage = {
     };
   },
 
+  /** Không có gì cần dọn khi rời trang. */
   destroy() {},
 
+  /** Tải một trang lịch sử theo bộ lọc; `append` = nối thêm vào danh sách (nút "Xem thêm"). */
   async load(append = false) {
     const s = this.s;
     s.loading = true;
@@ -86,10 +95,14 @@ const HistoryPage = {
     if (current.page === this) this.render(this.root);
   },
 
+  /**
+   * Vẽ trang. Bộ lọc theo một khoản cụ thể lấy từ địa chỉ (type, id). Mỗi dòng hiện các trường đã đổi (cũ → mới);
+   * loại tiền không đổi chỉ dùng để biết số tiền là € hay $, không hiện thành một dòng thay đổi. Xóa hết ô tìm kiếm thì
+   * tải lại ngay.
+   */
   render(root, query) {
     this.root = root;
     const s = this.s;
-    // Bộ lọc theo một khoản cụ thể lấy từ URL.
     if (query) {
       const id = query.get("id") || "";
       const type = query.get("type") || "";
@@ -112,7 +125,6 @@ const HistoryPage = {
     const itemHtml = (item) => {
       const a = AUDIT_ACTIONS[item.action] || { text: item.action, icon: "info", tone: "update" };
       const time = new Date(item.createdAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
-      // Loại tiền không đổi chỉ để biết số tiền là € hay $, không hiện thành một dòng thay đổi.
       const cur = item.changes?.currencyCode;
       const ccyFrom = cur?.from || cur?.to || "USD";
       const ccyTo = cur?.to || "USD";
@@ -233,7 +245,6 @@ const HistoryPage = {
         this.load();
       },
       input: (e) => {
-        // Xóa hết ô tìm kiếm thì tải lại ngay.
         if (e.target.name === "search" && !e.target.value && s.search) { s.search = ""; this.load(); }
       },
     });

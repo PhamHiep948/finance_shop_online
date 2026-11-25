@@ -1,11 +1,14 @@
+// Cấu hình ánh xạ entity AuditLog với bảng audit_logs trong database.
 using Fin.Domain.Finance.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Fin.Infrastructure.Finance.Contexts.Configurations
 {
+    /// <summary>Ánh xạ AuditLog ↔ bảng audit_logs.</summary>
     public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
     {
+        /// <summary>Bảng audit_logs: tên cột, cột changes kiểu JSON, chỉ mục theo thời điểm và theo đối tượng.</summary>
         public void Configure(EntityTypeBuilder<AuditLog> builder)
         {
             builder.ToTable("audit_logs");

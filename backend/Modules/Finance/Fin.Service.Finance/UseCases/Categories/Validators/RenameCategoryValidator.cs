@@ -1,11 +1,14 @@
+// Kiểm tra dữ liệu: tên mới của danh mục phải có 1–150 ký tự.
 using FluentValidation;
 using Fin.Service.Finance.Constants;
 using Fin.Service.Finance.UseCases.Categories.Commands;
 
 namespace Fin.Service.Finance.UseCases.Categories.Validators
 {
+    /// <summary>Tên mới của danh mục phải có 1–150 ký tự.</summary>
     public sealed class RenameCategoryValidator : AbstractValidator<RenameCategoryCommand>
     {
+        /// <summary>Khai báo các quy tắc kiểm tra.</summary>
         public RenameCategoryValidator()
         {
             RuleFor(x => x.Name)

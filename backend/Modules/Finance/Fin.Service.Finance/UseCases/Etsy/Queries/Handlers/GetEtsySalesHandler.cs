@@ -1,3 +1,4 @@
+// Handler xử lý: thống kê doanh số Etsy trong khoảng ngày: số đơn, số sản phẩm bán, doanh thu (trước thuế, cùng cách tính với Khoản
 using System.Globalization;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Finance.Options;
@@ -10,12 +11,16 @@ using Microsoft.Extensions.Options;
 
 namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: thống kê doanh số Etsy trong khoảng ngày: số đơn, số sản phẩm bán, doanh thu (trước thuế, cùng cách tính với Khoản
+    /// </summary>
     public sealed class GetEtsySalesHandler : IRequestHandler<GetEtsySalesQuery, Response<EtsySalesResponse>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly IEtsyClient _etsyClient;
         private readonly IOptionsMonitor<EtsyOptions> _options;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public GetEtsySalesHandler(IFinanceUnitOfWork unitOfWork, IEtsyClient etsyClient, IOptionsMonitor<EtsyOptions> options)
         {
             _unitOfWork = unitOfWork;
@@ -23,6 +28,10 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
             _options = options;
         }
 
+        /// <summary>
+        /// Thống kê doanh số Etsy trong khoảng ngày: số đơn, số sản phẩm bán, doanh thu (trước thuế, cùng cách tính với Khoản
+        /// thu), và doanh số từng sản phẩm. Tiền quy sang USD theo tỷ giá ngày của từng đơn.
+        /// </summary>
         public async Task<Response<EtsySalesResponse>> Handle(GetEtsySalesQuery request, CancellationToken cancellationToken)
         {
             var from = DateOnly.ParseExact(request.From!, FinanceConstants.IsoDateFormat, CultureInfo.InvariantCulture);

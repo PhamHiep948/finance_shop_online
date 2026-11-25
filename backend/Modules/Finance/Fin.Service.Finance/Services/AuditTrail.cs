@@ -1,3 +1,4 @@
+// Ghi lịch sử chỉnh sửa và tính các trường đã đổi giữa hai phiên bản của một khoản.
 using System.Globalization;
 using System.Text.Json;
 using Fin.Domain.Finance.Entities;
@@ -6,10 +7,12 @@ using Fin.Model.Dto.Finance.Responses;
 
 namespace Fin.Service.Finance.Services
 {
+    /// <summary>Ghi lịch sử chỉnh sửa (thêm dòng audit log, lưu khi commit) và so sánh trước / sau.</summary>
     public sealed class AuditTrail
     {
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+        /// <summary>Các trường của khoản được theo dõi trong lịch sử, kèm cách lấy giá trị.</summary>
         private static readonly (string Field, Func<LedgerEntryResponse, object?> Value)[] TrackedFields =
         [
             ("date", x => x.Date),
@@ -38,16 +41,21 @@ namespace Fin.Service.Finance.Services
             ("invoiceId", x => x.InvoiceId),
         ];
 
+        /// <summary>Các trường là số tiền.</summary>
         private static readonly HashSet<string> MoneyFields =
             ["amount", "amountAfterTax", "unitPrice", "itemTotal", "discountAmount", "subtotal", "shippingAmount", "taxAmount"];
 
         private readonly IFinanceUnitOfWork _unitOfWork;
 
+        /// <summary>Nhận unit of work để thêm dòng lịch sử.</summary>
         public AuditTrail(IFinanceUnitOfWork unitOfWork)
         {
             _unitOfWork = unitOfWork;
         }
 
+        /// <summary>
+        /// Thêm một dòng lịch sử: đối tượng, thao tác, tên (cắt bớt nếu quá dài), ghi chú, các trường đã đổi dạng JSON.
+        /// </summary>
         public void Log(string entityType, long entityId, string action, string label, string? detail = null,
             IReadOnlyDictionary<string, AuditChange>? changes = null)
         {
@@ -62,6 +70,11 @@ namespace Fin.Service.Finance.Services
             });
         }
 
+        /// <summary>
+        /// So sánh hai phiên bản của khoản (before = null khi thêm mới, after = null khi xóa), trả về các trường đã đổi.
+        /// Số tiền lưu theo loại tiền đã chọn, nên khi có số tiền đổi thì luôn kèm loại tiền (kể cả loại tiền không đổi),
+        /// để trang Lịch sử hiện đúng € / $.
+        /// </summary>
         public static Dictionary<string, AuditChange> Diff(LedgerEntryResponse? before, LedgerEntryResponse? after)
         {
             var changes = new Dictionary<string, AuditChange>();
@@ -74,8 +87,6 @@ namespace Fin.Service.Finance.Services
                     changes[field] = new AuditChange(from, to);
                 }
             }
-            // Amounts are kept in the currency they were typed in: a changed amount always says which currency it is in,
-            // even when the currency itself did not change (the history page shows it as € / $, not as a change).
             if (after is not null && Normalize(after.CurrencyCode) is { } currency
                 && !changes.ContainsKey("currencyCode") && changes.Keys.Any(MoneyFields.Contains))
             {
@@ -84,9 +95,12 @@ namespace Fin.Service.Finance.Services
             return changes;
         }
 
+        /// <summary>Thay đổi tên (dùng cho lịch sử danh mục).</summary>
         public static Dictionary<string, AuditChange> NameChange(string? from, string to) => new() { ["name"] = new AuditChange(from, to) };
 
-        // Values are compared as text: "29.00" and 29 are the same amount, and an empty string counts as no value.
+        /// <summary>
+        /// Đổi giá trị thành chữ để so sánh: "29.00" và 29 là cùng một số, chuỗi rỗng coi như không có giá trị.
+        /// </summary>
         private static string? Normalize(object? value)
         {
             var text = value switch

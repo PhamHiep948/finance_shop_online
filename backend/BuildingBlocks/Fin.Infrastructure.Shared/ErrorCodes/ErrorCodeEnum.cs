@@ -1,7 +1,12 @@
+// Danh sách mã lỗi trả về cho frontend, kèm câu báo lỗi tiếng Việt (thuộc tính Description).
 using System.ComponentModel;
 
 namespace Fin.Infrastructure.Shared.ErrorCodes
 {
+    /// <summary>
+    /// Mã lỗi nghiệp vụ. Tiền tố cho biết nhóm: COM chung, CAT danh mục, GRP nhóm báo cáo, LED khoản thu / chi,
+    /// ATT chứng từ, TRS thùng rác, FX tỷ giá, ETS Etsy. Description là câu hiện cho người dùng.
+    /// </summary>
     public enum ErrorCodeEnum
     {
         #region Common

@@ -1,11 +1,14 @@
+// Unit of work của module tài chính.
 using Fin.Infrastructure.Finance.Contexts;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.UnitOfWork;
 
 namespace Fin.Infrastructure.Finance.UnitOfWorks
 {
+    /// <summary>Gom mọi repository của module tài chính, dùng chung một FinanceContext để lưu / chạy transaction.</summary>
     public sealed class FinanceUnitOfWork : BaseUnitOfWork, IFinanceUnitOfWork
     {
+        /// <summary>Nhận DbContext và các repository từ DI.</summary>
         public FinanceUnitOfWork(
             FinanceContext context,
             ICategoryRepository categoryRepository,

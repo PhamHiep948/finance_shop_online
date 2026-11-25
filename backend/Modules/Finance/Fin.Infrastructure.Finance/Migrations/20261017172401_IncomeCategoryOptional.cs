@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+﻿// Migration EF: cho phép khoản thu để trống nhóm sản phẩm (category_id được NULL).
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -19,10 +20,12 @@ namespace Fin.Infrastructure.Finance.Migrations
                 oldType: "bigint unsigned");
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Quay lại bắt buộc có danh mục: khoản thu còn trống nhóm sản phẩm được gán về loại thu đầu tiên, vì khóa ngoại
+        /// NOT NULL yêu cầu, rồi đổi cột về NOT NULL.
+        /// </summary>
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Incomes still without a product group go back to the first income category, as the NOT NULL foreign key requires.
             migrationBuilder.Sql(
                 "UPDATE ledger_entries SET category_id = (SELECT MIN(id) FROM categories WHERE kind = 'INCOME') " +
                 "WHERE category_id IS NULL");

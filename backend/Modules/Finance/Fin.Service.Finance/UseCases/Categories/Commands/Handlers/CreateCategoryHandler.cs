@@ -1,3 +1,4 @@
+// Handler xử lý: thêm danh mục mới.
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Interfaces;
@@ -9,17 +10,24 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Categories.Commands.Handlers
 {
+    /// <summary>Handler MediatR: thêm danh mục mới.</summary>
     public sealed class CreateCategoryHandler : IRequestHandler<CreateCategoryCommand, Response<CategoryResponse>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly AuditTrail _auditTrail;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public CreateCategoryHandler(IFinanceUnitOfWork unitOfWork, AuditTrail auditTrail)
         {
             _unitOfWork = unitOfWork;
             _auditTrail = auditTrail;
         }
 
+        /// <summary>
+        /// Thêm danh mục mới.
+        /// Luồng: đổi loại trên địa chỉ thành mã loại → kiểm tra trùng tên trong loại → thêm, lưu và ghi lịch sử trong một
+        /// transaction (cần id vừa tạo cho lịch sử).
+        /// </summary>
         public async Task<Response<CategoryResponse>> Handle(CreateCategoryCommand request, CancellationToken cancellationToken)
         {
             var kind = CategoryKinds.FromRoute(request.Type);

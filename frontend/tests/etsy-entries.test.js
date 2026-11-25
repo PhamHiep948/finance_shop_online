@@ -1,3 +1,4 @@
+// Test các khoản nhập từ Etsy (đơn hàng / phí quảng cáo) được khóa / mở sửa đúng.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadScripts } = require("./load");

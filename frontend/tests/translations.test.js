@@ -1,8 +1,9 @@
+// Test trang Bản dịch: phân trang, chế độ xem, bỏ qua, chữ là dữ liệu.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadScripts } = require("./load");
 
-/** Trang Bản dịch với `n` chữ chưa dịch ("Chữ 01", "Chữ 02"…). */
+/** Trang Bản dịch với `n` chữ chưa dịch (và các dòng thêm `extra`). */
 function setup(n, extra = []) {
   const { TranslationsPage, TR_PAGE_SIZE } = loadScripts(["js/format.js", "js/pages/translations.js"])(["TranslationsPage", "TR_PAGE_SIZE"]);
   const rows = [
@@ -16,7 +17,9 @@ function setup(n, extra = []) {
   return { page: TranslationsPage, size: TR_PAGE_SIZE };
 }
 
+/** Số dòng trong HTML danh sách. */
 const rowCount = (html) => (html.match(/class="tr-row/g) || []).length;
+/** Các chữ gốc hiện trong HTML danh sách. */
 const sources = (html) => [...html.matchAll(/<span class="tr-default">([^<]+)<\/span>/g)].map((m) => m[1]);
 
 test("mỗi trang hiện 20 chữ", () => {
@@ -60,7 +63,7 @@ test("ít hơn một trang thì không có nút chuyển trang", () => {
 });
 
 test("nhiều trang thì rút gọn bằng dấu …, luôn giữ trang đầu và trang cuối", () => {
-  const { page } = setup(200); // 10 trang
+  const { page } = setup(200);
   page.page = 5;
   const html = page.rowsHtml();
   const nums = [...html.matchAll(/pager-btn" data-action="page" data-page="(\d+)">\d+</g)].map((m) => Number(m[1]));

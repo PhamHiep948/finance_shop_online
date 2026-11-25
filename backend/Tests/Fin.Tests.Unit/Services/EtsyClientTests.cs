@@ -1,3 +1,4 @@
+// Test EtsyClient với máy chủ Etsy giả trả JSON đúng dạng Open API v3.
 using System.Net;
 using System.Text.Json;
 using Fin.Infrastructure.Finance.Exceptions;
@@ -8,7 +9,7 @@ using Fin.Tests.Unit.Support;
 
 namespace Fin.Tests.Unit.Services
 {
-    // EtsyClient against a fake Etsy API answering with JSON shaped like Open API v3.
+    /// <summary>Kiểm tra EtsyClient: đọc sản phẩm, sao kê, đơn, xử lý lỗi / quyền, đọc song song và giữ tạm.</summary>
     public sealed class EtsyClientTests : IDisposable
     {
         private const string Api = "https://openapi.etsy.com/v3/application";
@@ -18,10 +19,10 @@ namespace Fin.Tests.Unit.Services
         private readonly FinanceStoragePaths _paths;
         private readonly EtsyClient _client;
 
+        /// <summary>Chuẩn bị máy chủ giả, thư mục tạm và một token hợp lệ như đã bấm "Kết nối Etsy" trước đó.</summary>
         public EtsyClientTests()
         {
             _paths = new FinanceStoragePaths(_host, Microsoft.Extensions.Options.Options.Create(new FinanceStorageOptions()));
-            // A valid token saved by an earlier "Kết nối Etsy".
             File.WriteAllText(_paths.EtsyTokenFile, JsonSerializer.Serialize(new
             {
                 AccessToken = "access-1",
@@ -33,13 +34,17 @@ namespace Fin.Tests.Unit.Services
                 _paths, new FixedTimeProvider(new DateTime(2026, 10, 24, 10, 0, 0)));
         }
 
+        /// <summary>Xóa thư mục tạm.</summary>
         public void Dispose() => _host.Dispose();
 
+        /// <summary>Giây Unix của 12 giờ trưa ngày đã cho.</summary>
         private static long Noon(int year, int month, int day) =>
             new DateTimeOffset(year, month, day, 12, 0, 0, TimeZoneInfo.Local.GetUtcOffset(new DateTime(year, month, day))).ToUnixTimeSeconds();
 
+        /// <summary>JSON một trang kết quả Etsy (count + results).</summary>
         private static string Page(IEnumerable<object> results) => JsonSerializer.Serialize(new { count = results.Count(), results });
 
+        /// <summary>JSON một sản phẩm Etsy thử.</summary>
         private static object ListingJson(long id, int views = 10) => new
         {
             listing_id = id,
@@ -54,6 +59,7 @@ namespace Fin.Tests.Unit.Services
 
         // ---- Sản phẩm
 
+        /// <summary>Sản phẩm đọc đúng lượt xem, yêu thích, giá và ảnh nhỏ.</summary>
         [Fact]
         public async Task Listings_map_views_favorites_price_and_thumbnail()
         {
@@ -79,6 +85,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal((24.9m, "EUR", "https://i/170.jpg"), (listing.Price, listing.Currency, listing.ImageUrl));
         }
 
+        /// <summary>Đọc cả sản phẩm đang bán và hết hàng, kèm ảnh, của đúng shop.</summary>
         [Fact]
         public async Task Listings_read_active_and_sold_out_with_images_for_the_shop()
         {
@@ -97,6 +104,7 @@ namespace Fin.Tests.Unit.Services
             });
         }
 
+        /// <summary>Sản phẩm thiếu trường vẫn đọc được.</summary>
         [Fact]
         public async Task A_listing_with_missing_fields_still_maps()
         {
@@ -108,6 +116,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal((string.Empty, 0, 0, 0m, "USD", (string?)null), (listing.Title, listing.Views, listing.Favorites, listing.Price, listing.Currency, listing.ImageUrl));
         }
 
+        /// <summary>Đọc hết các trang cho đến trang chưa đầy.</summary>
         [Fact]
         public async Task Every_page_is_read_until_a_short_one()
         {
@@ -123,6 +132,7 @@ namespace Fin.Tests.Unit.Services
 
         // ---- Sổ Etsy Payments
 
+        /// <summary>Số tiền sao kê là cent và giữ nguyên dấu.</summary>
         [Fact]
         public async Task Ledger_amounts_are_cents_and_keep_their_sign()
         {
@@ -139,6 +149,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(1.05m, entries[1].Amount);
         }
 
+        /// <summary>Sao kê thiếu created_timestamp thì dùng create_date; thiếu trường vẫn đọc được.</summary>
         [Fact]
         public async Task Ledger_falls_back_to_create_date_and_tolerates_missing_fields()
         {
@@ -149,6 +160,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal((new DateOnly(2026, 9, 2), string.Empty, string.Empty, 0m, "USD"), (entry.Created, entry.LedgerType, entry.Description, entry.Amount, entry.Currency));
         }
 
+        /// <summary>Sao kê được hỏi đúng cả khoảng ngày.</summary>
         [Fact]
         public async Task Ledger_is_asked_for_the_whole_range()
         {
@@ -161,10 +173,15 @@ namespace Fin.Tests.Unit.Services
             Assert.Contains($"max_created={new DateTimeOffset(new DateTime(2026, 9, 30).AddDays(1).AddTicks(-1)).ToUnixTimeSeconds()}", query);
         }
 
+        /// <summary>
+        /// Khoảng dài được đọc theo từng khoảng ≤ 30 ngày mà Etsy chấp nhận (kể cả qua ngày đổi giờ 25/10/2026). Các khoảng
+        /// nối tiếp nhau, không hở không chồng; cùng một dòng xuất hiện ở mọi khoảng cũng không bị tính hai lần (các khoảng đọc
+        /// song song nên sắp lại theo ngày trước khi kiểm tra).
+        /// </summary>
         [Fact]
         public async Task A_long_range_is_read_in_windows_etsy_accepts()
         {
-            const long MaxWindowSeconds = 2678400; // 31 days, Etsy's limit
+            const long MaxWindowSeconds = 2678400;
             var windows = new List<(long Min, long Max)>();
             _http.On(url => url.Contains("/payment-account/ledger-entries?", StringComparison.Ordinal), request =>
             {
@@ -178,20 +195,16 @@ namespace Fin.Tests.Unit.Services
                 {
                     windows.Add((min, max));
                 }
-                // The same entry in every window: the client must not count it twice.
                 return (HttpStatusCode.OK, Page([new { entry_id = 7L, ledger_type = "PROLIST", amount = -100, currency = "EUR", created_timestamp = Noon(2026, 9, 15) }]));
             });
 
-            // Includes the end of daylight saving time (25/10/2026 in Europe).
             var entries = await _client.GetLedgerEntriesAsync(new DateOnly(2026, 8, 1), new DateOnly(2026, 10, 31), CancellationToken.None);
 
             Assert.Single(entries);
             Assert.Equal(4, windows.Count);
-            // The windows are read side by side, so put them back in date order before checking them.
             windows.Sort();
             Assert.Equal(new DateTimeOffset(new DateTime(2026, 8, 1)).ToUnixTimeSeconds(), windows[0].Min);
             Assert.Equal(new DateTimeOffset(new DateTime(2026, 10, 31).AddDays(1).AddTicks(-1)).ToUnixTimeSeconds(), windows[^1].Max);
-            // Windows follow each other without a gap or an overlap.
             for (var i = 1; i < windows.Count; i++)
             {
                 Assert.Equal(windows[i - 1].Max + 1, windows[i].Min);
@@ -200,6 +213,7 @@ namespace Fin.Tests.Unit.Services
 
         // ---- Đơn hàng
 
+        /// <summary>Đơn giữ id sản phẩm của từng dòng; đơn đã hủy bị bỏ.</summary>
         [Fact]
         public async Task Receipts_keep_the_listing_id_of_each_line_and_drop_canceled_orders()
         {
@@ -226,6 +240,7 @@ namespace Fin.Tests.Unit.Services
 
         // ---- Lỗi và quyền
 
+        /// <summary>Lỗi 403 thì báo kết nối lại để cấp thêm quyền.</summary>
         [Fact]
         public async Task Forbidden_asks_to_connect_again_for_the_new_permission()
         {
@@ -239,6 +254,7 @@ namespace Fin.Tests.Unit.Services
             Assert.True(File.Exists(_paths.EtsyTokenFile));
         }
 
+        /// <summary>Lỗi 401 thì xóa token đã lưu.</summary>
         [Fact]
         public async Task Unauthorized_drops_the_saved_token()
         {
@@ -251,6 +267,7 @@ namespace Fin.Tests.Unit.Services
             Assert.False(File.Exists(_paths.EtsyTokenFile));
         }
 
+        /// <summary>Chưa có token thì không gửi request nào.</summary>
         [Fact]
         public async Task Without_a_token_nothing_is_sent()
         {
@@ -261,6 +278,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Empty(_http.Requests);
         }
 
+        /// <summary>Địa chỉ đăng nhập có xin quyền đọc sản phẩm (listings_r).</summary>
         [Fact]
         public async Task Connecting_asks_for_the_listings_permission()
         {
@@ -273,10 +291,12 @@ namespace Fin.Tests.Unit.Services
 
         // ---- Tốc độ: đọc song song và nhớ tạm
 
+        /// <summary>
+        /// Etsy báo tổng số thì các trang còn lại được đọc song song (250 sản phẩm: trang 100 và 200 hỏi cùng lúc).
+        /// </summary>
         [Fact]
         public async Task With_a_total_from_etsy_the_other_pages_are_read_side_by_side()
         {
-            // Etsy says 250 listings: pages at offset 100 and 200 are asked without waiting for each other.
             var inFlight = 0;
             var maxInFlight = 0;
             _http.On(url => url.Contains("state=active", StringComparison.Ordinal), request =>
@@ -297,6 +317,7 @@ namespace Fin.Tests.Unit.Services
             Assert.True(maxInFlight >= 2, $"pages were read one at a time (max {maxInFlight})");
         }
 
+        /// <summary>Sản phẩm được giữ tạm cho đến khi bấm "Làm mới".</summary>
         [Fact]
         public async Task Listings_are_kept_until_refresh()
         {
@@ -312,22 +333,25 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(4, _http.Requests.Count);
         }
 
+        /// <summary>
+        /// Khoảng sao kê đã qua được giữ lâu, khoảng có hôm nay chỉ giữ ngắn (vẫn giữ 1 phút để mở trang hai lần liền không hỏi
+        /// lại). Hôm nay là 24/10/2026: tháng 9 đã hết, tháng 10 chưa.
+        /// </summary>
         [Fact]
         public async Task Past_ledger_windows_are_kept_and_the_window_with_today_only_briefly()
         {
             _http.On("/payment-account/ledger-entries?", Page([]));
 
-            // 24/10/2026 is today: September is over, October is not.
             await _client.GetLedgerEntriesAsync(new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 30), CancellationToken.None);
             await _client.GetLedgerEntriesAsync(new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 30), CancellationToken.None);
             Assert.Single(_http.Requests);
 
             await _client.GetLedgerEntriesAsync(new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 24), CancellationToken.None);
             await _client.GetLedgerEntriesAsync(new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 24), CancellationToken.None);
-            // Kept for a minute too, so a page opened twice in a row does not ask again.
             Assert.Equal(2, _http.Requests.Count);
         }
 
+        /// <summary>Đơn của khoảng dài cũng đọc theo từng khoảng (181 ngày → 7 khoảng ≤ 30 ngày).</summary>
         [Fact]
         public async Task Receipts_of_a_long_range_are_read_in_windows()
         {
@@ -343,7 +367,6 @@ namespace Fin.Tests.Unit.Services
 
             await _client.GetPaidReceiptsAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 6, 30), CancellationToken.None);
 
-            // 181 days → 7 windows of at most 30 days.
             Assert.Equal(7, windows.Count);
         }
     }

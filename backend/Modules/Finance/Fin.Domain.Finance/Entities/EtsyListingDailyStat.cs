@@ -1,7 +1,10 @@
+// Entity số lượt xem / yêu thích tích lũy của một sản phẩm Etsy, ghi lại theo ngày.
 namespace Fin.Domain.Finance.Entities
 {
-    // A listing's lifetime counts as Etsy reported them on a day (the last read of that day wins).
-    // Etsy gives no counts per period, so the views of a period are the difference of two such days.
+    /// <summary>
+    /// Tổng lượt xem / yêu thích từ trước tới nay của sản phẩm, đúng như Etsy báo vào ngày đó (lần đọc cuối ngày là
+    /// số giữ lại). Etsy không cho số theo khoảng thời gian, nên lượt xem của một khoảng = hiệu số của hai ngày.
+    /// </summary>
     public sealed class EtsyListingDailyStat
     {
         public long ListingId { get; set; }

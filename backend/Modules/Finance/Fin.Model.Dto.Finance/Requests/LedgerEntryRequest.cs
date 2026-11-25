@@ -1,5 +1,9 @@
+// Dữ liệu thêm / sửa một khoản thu hoặc khoản chi gửi lên từ form.
 namespace Fin.Model.Dto.Finance.Requests
 {
+    /// <summary>
+    /// Mọi trường của khoản thu / chi trong form: thông tin chung, số tiền (trước thuế, % thuế, sau thuế) và các chi tiết.
+    /// </summary>
     public sealed class LedgerEntryRequest
     {
         public string Date { get; set; } = string.Empty;
@@ -8,7 +12,7 @@ namespace Fin.Model.Dto.Finance.Requests
         public decimal Amount { get; set; }
         public decimal TaxPercent { get; set; }
         public decimal AmountAfterTax { get; set; }
-        // Currency the amounts were typed in (USD / EUR); they are stored as typed, not converted. Empty = USD.
+        /// <summary>Loại tiền của các số tiền đã gõ (USD / EUR); lưu đúng như gõ, không quy đổi. Để trống = USD.</summary>
         public string? CurrencyCode { get; set; }
         public string? OrderCode { get; set; }
         public string? SaleRegion { get; set; }

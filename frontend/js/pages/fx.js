@@ -1,20 +1,25 @@
 // Trang Tỷ giá (#/fx): tự nhập tỷ giá 1 EUR = ? USD theo tháng, hoặc riêng cho từng ngày (dạng lịch).
 // Thứ tự dùng: tỷ giá riêng của ngày → tỷ giá của tháng → mặc định 1 EUR = 1 USD (tháng chưa nhập, vd chưa có thông báo).
+/** Tên các cột thứ trong lịch (Thứ Hai đầu tuần). */
 const FX_WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
+/** Trang Tỷ giá. */
 const FxPage = {
   s: null,
 
+  /**
+   * Trạng thái ban đầu: xem theo tháng; lịch theo ngày mở ở tháng này (tháng đang xem và các ngày của tháng đó).
+   */
   init() {
     const now = new Date();
     this.s = {
       mode: "month",
       rows: [], loading: false, loaded: false, error: "", from: "", to: this.ym(now),
-      // Lịch theo ngày: tháng đang xem và các ngày của tháng đó.
       dayMonth: this.ym(now), days: [], daysLoading: false, daysLoaded: "", daysError: "",
     };
   },
 
+  /** Không có gì cần dọn khi rời trang. */
   destroy() {},
 
   /** Gợi ý tháng dạng số "06/2026" cho ô tháng (gõ tay hoặc chọn): 4 năm trước đến 12 tháng sau. */
@@ -40,6 +45,7 @@ const FxPage = {
     return null;
   },
 
+  /** Tháng yyyy-MM của một Date. */
   ym(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   },
@@ -61,6 +67,7 @@ const FxPage = {
     return from < limit ? limit : from;
   },
 
+  /** Tải bảng tỷ giá theo tháng (tự nhập và ECB) từ tháng đầu đến tháng này, rồi vẽ lại. */
   async load() {
     const s = this.s;
     if (!s.from) s.from = this.defaultFrom();
@@ -76,13 +83,16 @@ const FxPage = {
     if (current.page === this) this.render(this.root);
   },
 
+  /**
+   * Tải lịch tỷ giá từng ngày của tháng đang xem; nếu trong lúc chờ đã chuyển sang tháng khác thì bỏ kết quả cũ.
+   */
   async loadDays() {
     const s = this.s;
     const month = s.dayMonth;
     s.daysLoading = true;
     try {
       const days = await fxDays(month);
-      if (month !== s.dayMonth) return; // đã chuyển sang tháng khác trong lúc chờ
+      if (month !== s.dayMonth) return;
       s.days = days;
       s.daysError = "";
     } catch (e) {
@@ -93,6 +103,10 @@ const FxPage = {
     if (current.page === this) this.render(this.root);
   },
 
+  /**
+   * Lưu tỷ giá của tháng (để trống / không hợp lệ = xóa, quay về mặc định 1), tải lại tỷ giá dùng chung và bảng. Đổi
+   * tỷ giá tháng làm đổi tỷ giá đang dùng của các ngày trong tháng: tải lại lịch nếu đang xem tháng đó.
+   */
   async save(month, value) {
     const rate = Number(value);
     const row = this.s.rows.find((r) => r.month === month);
@@ -113,11 +127,11 @@ const FxPage = {
       toast(e.message);
     }
     await loadFx();
-    // Đổi tỷ giá tháng làm đổi tỷ giá đang dùng của các ngày trong tháng: tải lại lịch nếu đang xem tháng đó.
     if (this.s.mode === "day" && month === this.s.dayMonth) this.loadDays();
     else this.render(this.root);
   },
 
+  /** Lưu tỷ giá riêng của một ngày (để trống = xóa, quay về tỷ giá tháng), rồi tải lại tỷ giá và lịch. */
   async saveDay(date, value) {
     const rate = Number(value);
     const day = this.s.days.find((d) => d.date === date);
@@ -139,6 +153,7 @@ const FxPage = {
     this.loadDays();
   },
 
+  /** HTML bảng theo tháng: tỷ giá tự nhập, tỷ giá ECB tham khảo, số ngày có tỷ giá riêng, ô nhập. */
   monthTableHtml() {
     const s = this.s;
     const thisMonth = this.ym(new Date());
@@ -199,6 +214,10 @@ const FxPage = {
       </article>`;
   },
 
+  /**
+   * HTML lịch của tháng đang xem: mỗi ô ngày có tỷ giá đang dùng (và nguồn), ô nhập tỷ giá riêng. Thứ Hai là cột đầu
+   * (getDay() trả 0 cho Chủ nhật nên đổi thành 6).
+   */
   calendarHtml() {
     const s = this.s;
     const [y, m] = s.dayMonth.split("-").map(Number);
@@ -213,7 +232,6 @@ const FxPage = {
     if (s.daysError) grid = `<div class="empty-state"><strong>Không tải được tỷ giá ngày</strong><p>${esc(s.daysError)}</p></div>`;
     else if (!ready) grid = '<div class="empty-state"><p>Đang tải…</p></div>';
     else {
-      // Thứ Hai là cột đầu: getDay() 0 = CN → 6.
       const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
       const cells = Array.from({ length: lead }, () => '<div class="fx-cal-cell is-blank"></div>');
       for (const d of s.days) {
@@ -272,10 +290,13 @@ const FxPage = {
       </article>`;
   },
 
+  /**
+   * Vẽ trang và gắn sự kiện. Mở thẳng lịch của một tháng bằng #/fx?view=day&month=2026-10 (chỉ áp dụng khi địa chỉ
+   * thay đổi).
+   */
   render(root, query) {
     this.root = root;
     const s = this.s;
-    // Mở thẳng lịch của một tháng: #/fx?view=day&month=2026-10 (chỉ áp dụng khi địa chỉ thay đổi).
     const q = query?.toString() || "";
     if (q && q !== s.lastQuery) {
       if (query.get("view") === "day") s.mode = "day";

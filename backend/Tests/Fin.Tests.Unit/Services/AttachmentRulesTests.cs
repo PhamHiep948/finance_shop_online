@@ -1,9 +1,12 @@
+// Test quy định file chứng từ.
 using Fin.Service.Finance.Services;
 
 namespace Fin.Tests.Unit.Services
 {
+    /// <summary>Kiểm tra loại file, dung lượng và việc xem trực tiếp chứng từ.</summary>
     public sealed class AttachmentRulesTests
     {
+        /// <summary>Nhận PDF / ảnh; từ chối đuôi không hỗ trợ, file rỗng, file quá 10 MB với đúng câu báo lỗi.</summary>
         [Theory]
         [InlineData("hoa-don.pdf", 1024, null)]
         [InlineData("anh.JPG", 1024, null)]
@@ -24,6 +27,7 @@ namespace Fin.Tests.Unit.Services
             }
         }
 
+        /// <summary>Chỉ ảnh, PDF và file chữ được mở thẳng trên trình duyệt.</summary>
         [Fact]
         public void Only_images_pdf_and_text_open_in_the_browser()
         {

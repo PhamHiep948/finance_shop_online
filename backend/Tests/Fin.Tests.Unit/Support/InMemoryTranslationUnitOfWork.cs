@@ -1,9 +1,12 @@
+// Unit of work giả chỉ giữ bảng dịch trong bộ nhớ, cho test chức năng dịch.
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Interfaces;
 
 namespace Fin.Tests.Unit.Support
 {
-    // Unit of work holding only translations in memory; the other repositories are not used by those handlers.
+    /// <summary>
+    /// Chỉ có bảng dịch trong bộ nhớ; các repository khác handler dịch không dùng nên ném NotSupportedException.
+    /// </summary>
     public sealed class InMemoryTranslationUnitOfWork : IFinanceUnitOfWork, ITranslationRepository
     {
         private readonly List<Translation> _pending = [];
@@ -13,6 +16,7 @@ namespace Fin.Tests.Unit.Support
 
         public int Commits { get; private set; }
 
+        /// <summary>Repository dịch là chính đối tượng này.</summary>
         public ITranslationRepository TranslationRepository => this;
 
         public ICategoryRepository CategoryRepository => throw new NotSupportedException();
@@ -30,22 +34,29 @@ namespace Fin.Tests.Unit.Support
 
         public ICategoryGroupRepository CategoryGroupRepository => throw new NotSupportedException();
 
+        /// <summary>Thêm sẵn một dòng từ điển.</summary>
         public void Seed(string source, string? de = null, bool ignored = false) =>
             Rows.Add(new Translation { SourceHash = Translation.HashOf(source), Source = source, De = de, Ignored = ignored });
 
-        // An untracked read hands out copies, so edits to them must not reach the stored rows.
+        /// <summary>
+        /// Mọi dòng theo thứ tự chữ gốc. Trả về bản sao, giống đọc không theo dõi của EF: sửa bản sao không ảnh hưởng dữ liệu đã lưu.
+        /// </summary>
         public Task<List<Translation>> GetAllAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Rows.OrderBy(x => x.Source, StringComparer.Ordinal)
                 .Select(x => new Translation { SourceHash = x.SourceHash, Source = x.Source, De = x.De, Ignored = x.Ignored })
                 .ToList());
 
+        /// <summary>Các dòng có mã SHA-256 trong danh sách.</summary>
         public Task<List<Translation>> GetByHashesAsync(IReadOnlyCollection<string> hashes, CancellationToken cancellationToken) =>
             Task.FromResult(Rows.Where(x => hashes.Contains(x.SourceHash)).ToList());
 
+        /// <summary>Chờ thêm dòng khi lưu.</summary>
         public void Add(Translation translation) => _pending.Add(translation);
 
+        /// <summary>Chờ xóa dòng khi lưu.</summary>
         public void Remove(Translation translation) => _removed.Add(translation);
 
+        /// <summary>Lưu giả: báo lỗi nếu trùng khóa chính (như database), thêm / xóa các dòng đang chờ, đếm số lần lưu.</summary>
         public Task CommitAsync(CancellationToken cancellationToken = default)
         {
             if (_pending.Concat(Rows).GroupBy(x => x.SourceHash).Any(g => g.Count() > 1))
@@ -60,6 +71,7 @@ namespace Fin.Tests.Unit.Support
             return Task.CompletedTask;
         }
 
+        /// <summary>Không có transaction thật: chạy thẳng `action`.</summary>
         public Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken = default) => action();
     }
 }

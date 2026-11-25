@@ -1,13 +1,19 @@
+// Test trang Sản phẩm & Quảng cáo: hiển thị giá, sắp xếp / phân trang, ô tổng theo khoảng ngày, tiền quảng cáo.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadScripts } = require("./load");
 
+/** Các thông báo và các lần gọi API trong test. */
 const toasts = [];
 const calls = [];
-// Tháng 9 bán 2 đơn, các khoảng khác 5 đơn: đủ để thấy ô tổng đổi theo ngày.
+/** Số bán giả: tháng 9 bán 2 đơn, các khoảng khác 5 đơn (đủ để thấy ô tổng đổi theo ngày). */
 const salesFor = (from) => (from >= "2026-09-01"
   ? { orders: 2, items: 3, revenue: 40, listings: [{ listingId: 1, sold: 3, orders: 2, revenue: 27 }] }
   : { orders: 5, items: 9, revenue: 100, listings: [{ listingId: 1, sold: 9, orders: 5, revenue: 81 }] });
+/**
+ * Nạp trang với API giả: ghi lại các lần gọi; số bán / quảng cáo theo đúng khoảng ngày được hỏi; app ghi lượt xem từ
+ * 01/09/2026 (tháng 9 sản phẩm 1 có 30 lượt xem, khoảng dài hơn thì 60).
+ */
 function setup() {
   toasts.length = 0;
   calls.length = 0;
@@ -16,11 +22,9 @@ function setup() {
     toast: (msg) => toasts.push(msg),
     current: { page: null },
     store: { ccy: "USD" },
-    // API giả: ghi lại các lần gọi; số bán / quảng cáo theo đúng khoảng ngày được hỏi.
     etsyStatus: async () => { calls.push("status"); return { ready: true }; },
     etsyListings: async () => { calls.push("listings"); return [{ listingId: 1, title: "Lilie", views: 100, favorites: 10, price: 9, currency: "EUR" }]; },
     etsySales: async (from, to) => { calls.push(`sales ${from} ${to}`); return salesFor(from, to); },
-    // App ghi lượt xem từ 01/09/2026: tháng 9 sản phẩm 1 có 30 lượt xem, khoảng dài hơn thì 60.
     etsyListingViews: async (from, to) => {
       calls.push(`views ${from} ${to}`);
       const n = from >= "2026-09-01" ? 30 : 60;
@@ -54,11 +58,11 @@ test("khoảng 12 tháng bao đủ 12 tháng tính cả tháng này", () => {
   assert.equal((ty - fy) * 12 + (tm - fm) + 1, 12);
 });
 
+/** Giá hiện theo loại tiền của sản phẩm; mã tiền lạ không làm vỡ trang. */
 test("giá hiện theo đúng loại tiền Etsy trả về", () => {
   const { page } = setup();
   assert.equal(page.price(24.9, "EUR").replace(/\s/g, " "), "24,90 €");
   assert.equal(page.price(24.9, "USD"), "$24.90");
-  // Mã tiền lạ không làm vỡ trang.
   assert.match(page.price(5, "XX"), /5/);
 });
 
@@ -105,7 +109,9 @@ test("khoảng quá 1 năm bị từ chối, giữ khoảng cũ", () => {
 
 // ---- Sắp xếp và phân trang danh sách sản phẩm
 
+/** Tạo một sản phẩm thử. */
 const L = (id, title, views, favorites, sold, price) => ({ listingId: id, title, views, favorites, sold, price, currency: "EUR" });
+/** Danh sách sản phẩm mẫu cho test sắp xếp. */
 const SAMPLE = [
   L(1, "Lilie", 100, 10, 2, 24.9),
   L(2, "Tulpe", 300, 15, 9, 19.5),
@@ -113,11 +119,13 @@ const SAMPLE = [
   L(4, "Anleitung", 0, 0, 0, 4.5),
 ];
 
+/** Trang đã có sẵn danh sách sản phẩm. */
 function withListings(listings) {
   const { page } = setup();
   page.s.listings = listings;
   return page;
 }
+/** Id các sản phẩm của trang hiện tại theo thứ tự đang sắp. */
 const ids = (page) => page.sortedListings().map((l) => l.listingId);
 
 test("mặc định sắp theo lượt xem, cao → thấp", () => {
@@ -146,7 +154,7 @@ test("bấm lại tiêu đề cột đang sắp thì đảo chiều", () => {
 test("tỷ lệ thích = yêu thích ÷ lượt xem; chưa có lượt xem thì xếp cuối", () => {
   const page = withListings(SAMPLE);
   page.setSort("likeRate", false);
-  assert.deepEqual(ids(page), [3, 1, 2, 4]); // 20%, 10%, 5%, —
+  assert.deepEqual(ids(page), [3, 1, 2, 4]);
 });
 
 test("tìm kiếm lọc trước rồi mới sắp xếp", () => {
@@ -173,7 +181,7 @@ test("đổi cách sắp xếp hoặc danh sách ngắn lại thì không kẹt 
   page.setSort("price", false);
   assert.equal(page.s.page, 1);
   page.s.page = 3;
-  page.s.search = "SP 1"; // 11 sản phẩm → 1 trang
+  page.s.search = "SP 1";
   page.pageOf(page.sortedListings());
   assert.equal(page.s.page, 1);
 });
@@ -221,11 +229,13 @@ test("đổi khoảng ngày không tải lại danh sách sản phẩm; Làm m�
   assert.ok(calls.includes("listings"));
 });
 
+/**
+ * Trạng thái, sản phẩm, số bán, quảng cáo được hỏi cùng lúc: chưa phần nào trả lời mà cả 4 đã được hỏi.
+ */
 test("mọi phần được hỏi cùng lúc, không chờ nhau", async () => {
   const { page } = setup();
   Object.assign(page.s, { preset: "custom", from: "2026-08-01", to: "2026-10-24" });
   const done = page.load(true);
-  // Chưa phần nào trả lời mà cả 4 đã được hỏi.
   assert.deepEqual(calls.map((c) => c.split(" ")[0]).sort(), ["fees", "listings", "sales", "status", "views"]);
   await done;
 });
@@ -240,9 +250,12 @@ test("lượt xem theo khoảng ngày thay cho tổng từ lúc đăng; tổng v
   assert.match(page.listingsHtml(), /Tổng từ lúc đăng: 100 lượt xem, 10 yêu thích/);
 });
 
+/**
+ * App ghi từ 01/09 nên khoảng 3 tháng từ 01/08 chỉ có phần tăng từ 01/09 (60), nhỏ hơn số thật: không hiện như lượt xem
+ * cả khoảng mà hiện tổng từ lúc đăng kèm phần tăng.
+ */
 test("khoảng bắt đầu trước ngày app ghi đầu tiên: hiện tổng từ lúc đăng, kèm phần tăng từ ngày bắt đầu ghi", async () => {
   const { page } = setup();
-  // App ghi từ 01/09 nên 3 tháng từ 01/08 chỉ có phần tăng từ 01/09 (60), nhỏ hơn số thật: không hiện như lượt xem cả khoảng.
   Object.assign(page.s, { preset: "custom", from: "2026-08-01", to: "2026-10-24" });
   await page.load(true);
   assert.equal(page.periodViews(), false);
@@ -275,6 +288,7 @@ test("kết quả của khoảng ngày cũ về muộn thì bị bỏ", async ()
 
 // ---- Tiền quảng cáo tự vào Khoản chi
 
+/** Một tháng phí quảng cáo thử (10 EUR, chưa ghi vào Khoản chi). */
 const M = (o) => ({ month: "2026-10", ads: 10, adsUsd: 11.6, currency: "EUR", storedAmount: 10, storedCurrency: "EUR", complete: false, imported: false, deleted: false, edited: false, expenseId: null, expenseAmount: null, expenseCurrency: null, ...o });
 
 test("tháng có quảng cáo mà chưa ghi, hoặc số / loại tiền đã đổi, thì cần cập nhật; khoản sửa tay / đã xóa thì không", () => {
@@ -293,7 +307,7 @@ test("mở trang mà có tháng chờ ghi thì tự cập nhật Khoản chi nga
   Object.assign(page.s, { preset: "custom", from: "2026-08-01", to: "2026-10-24" });
   const orig = page.adsPending;
   let asked = 0;
-  page.adsPending = () => asked++ === 0; // lần đầu còn tháng chờ ghi, sau khi ghi thì hết
+  page.adsPending = () => asked++ === 0;
   await page.load(true);
   await new Promise((r) => setTimeout(r, 10));
   assert.ok(calls.includes("sync 2026-08-01 2026-10-24"));

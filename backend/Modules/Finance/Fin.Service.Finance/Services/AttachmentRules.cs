@@ -1,5 +1,9 @@
+// Quy định về file chứng từ: loại file được nhận, dung lượng, tên hiển thị.
 namespace Fin.Service.Finance.Services
 {
+    /// <summary>
+    /// Quy định file chứng từ: tối đa 10 file / lần, mỗi file tối đa 10 MB, chỉ nhận các đuôi trong danh sách.
+    /// </summary>
     public static class AttachmentRules
     {
         public const int MaxFilesPerUpload = 10;
@@ -23,6 +27,9 @@ namespace Fin.Service.Finance.Services
             [".zip"] = "application/zip",
         };
 
+        /// <summary>
+        /// Kiểm tra một file: đuôi được hỗ trợ, không rỗng, không quá 10 MB. Trả về câu báo lỗi, hợp lệ thì null.
+        /// </summary>
         public static string? Validate(string fileName, long length)
         {
             if (!ContentTypes.ContainsKey(Path.GetExtension(fileName)))
@@ -40,11 +47,14 @@ namespace Fin.Service.Finance.Services
             return null;
         }
 
+        /// <summary>Loại nội dung (MIME) theo đuôi file.</summary>
         public static string ContentTypeOf(string fileName) => ContentTypes[Path.GetExtension(fileName)];
 
+        /// <summary>Xem trực tiếp trên trình duyệt được không: ảnh, PDF, file chữ.</summary>
         public static bool CanPreview(string contentType) =>
             contentType.StartsWith("image/", StringComparison.Ordinal) || contentType is "application/pdf" or "text/plain";
 
+        /// <summary>Tên hiển thị: chỉ phần tên file, quá dài thì giữ phần cuối (để còn đuôi file).</summary>
         public static string DisplayName(string fileName)
         {
             var name = Path.GetFileName(fileName);

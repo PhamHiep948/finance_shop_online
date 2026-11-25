@@ -1,3 +1,4 @@
+// Handler xử lý: xóa một chứng từ.
 using Fin.Domain.Finance.Constants;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.ErrorCodes;
@@ -7,6 +8,7 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Attachments.Commands.Handlers
 {
+    /// <summary>Handler MediatR: xóa một chứng từ.</summary>
     public sealed class DeleteAttachmentHandler : IRequestHandler<DeleteAttachmentCommand, Response<bool>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
@@ -14,6 +16,7 @@ namespace Fin.Service.Finance.UseCases.Attachments.Commands.Handlers
         private readonly PeriodLockPolicy _periodLock;
         private readonly AuditTrail _auditTrail;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public DeleteAttachmentHandler(IFinanceUnitOfWork unitOfWork, IAttachmentFileStore fileStore, PeriodLockPolicy periodLock, AuditTrail auditTrail)
         {
             _unitOfWork = unitOfWork;
@@ -22,6 +25,11 @@ namespace Fin.Service.Finance.UseCases.Attachments.Commands.Handlers
             _auditTrail = auditTrail;
         }
 
+        /// <summary>
+        /// Xóa một chứng từ.
+        /// Luồng: tìm chứng từ → kiểm tra khóa sổ theo ngày của khoản chứa nó → xóa dòng, ghi lịch sử, lưu → xóa file trên
+        /// đĩa sau khi đã lưu.
+        /// </summary>
         public async Task<Response<bool>> Handle(DeleteAttachmentCommand request, CancellationToken cancellationToken)
         {
             var attachment = await _unitOfWork.AttachmentRepository.GetByIdAsync(request.Id, cancellationToken);

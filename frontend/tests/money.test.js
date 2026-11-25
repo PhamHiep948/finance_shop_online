@@ -1,3 +1,4 @@
+// Test các hàm tính tiền dùng chung: thành tiền, tiền xưởng / ship, lợi nhuận, làm tròn.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadScripts } = require("./load");

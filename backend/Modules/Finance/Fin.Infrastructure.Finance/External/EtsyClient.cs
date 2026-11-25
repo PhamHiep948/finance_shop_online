@@ -1,3 +1,4 @@
+// Gọi Etsy Open API v3: đăng nhập OAuth (PKCE), lấy đơn hàng, sản phẩm và sao kê Etsy Payments của shop.
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -13,6 +14,10 @@ using Microsoft.Extensions.Options;
 
 namespace Fin.Infrastructure.Finance.External
 {
+    /// <summary>
+    /// Cài đặt IEtsyClient. Token đăng nhập lưu trong file etsy.tokens.json; dữ liệu đọc về được giữ tạm trong bộ nhớ
+    /// để xem lại nhanh; số request chạy song song bị giới hạn để không vượt hạn mức của Etsy.
+    /// </summary>
     public sealed class EtsyClient : IEtsyClient
     {
         private const string AuthorizeEndpoint = "https://www.etsy.com/oauth/connect";
@@ -20,19 +25,25 @@ namespace Fin.Infrastructure.Finance.External
         private const string ApiBase = "https://openapi.etsy.com/v3/application";
         private const string SettingsFile = "backend/Host/Fin.Host.Api/etsy.settings.json";
         private const int PageSize = 100;
-        // listings_r: product views and favorites; transactions_r also covers the Etsy Payments ledger (fees, ads).
+        /// <summary>
+        /// Quyền xin khi đăng nhập: listings_r để đọc lượt xem / yêu thích; transactions_r gồm cả sao kê Etsy Payments (phí, quảng cáo).
+        /// </summary>
         private const string Scopes = "transactions_r shops_r listings_r";
-        // Etsy Payments ledger amounts are integers in the smallest currency unit (cents).
+        /// <summary>Số tiền trong sao kê Etsy Payments là số nguyên theo đơn vị nhỏ nhất (cent).</summary>
         private const decimal LedgerDivisor = 100m;
-        // The ledger endpoint accepts a min_created..max_created window of at most 31 days (2 678 400 seconds);
-        // 30 days keeps a window that spans a daylight-saving change (one extra hour) under that limit.
-        // Receipts are read in the same windows so the windows can be fetched side by side and cached.
+        /// <summary>
+        /// Etsy chỉ nhận khoảng min_created..max_created của sao kê tối đa 31 ngày (2 678 400 giây); dùng 30 ngày để khoảng
+        /// có ngày đổi giờ mùa hè (thêm 1 giờ) vẫn dưới giới hạn. Đơn hàng cũng đọc theo cùng các khoảng này để đọc song
+        /// song và giữ tạm từng khoảng.
+        /// </summary>
         private const int WindowDays = 30;
-        // Etsy allows about 10 requests per second; a few at a time keeps a page fast without hitting that.
+        /// <summary>Etsy cho khoảng 10 request / giây; chạy vài request một lúc vẫn nhanh mà không chạm giới hạn.</summary>
         private const int MaxParallelRequests = 4;
         private static readonly string[] ListingStates = ["active", "sold_out"];
-        // Days that are over do not change any more (a late refund aside), so their data is kept longer;
-        // a window that includes today is only kept briefly, which keeps the order sync up to date.
+        /// <summary>
+        /// Thời gian giữ tạm: các ngày đã qua gần như không đổi (trừ hoàn tiền muộn) nên giữ lâu; khoảng có hôm nay chỉ giữ
+        /// rất ngắn để đồng bộ đơn luôn mới.
+        /// </summary>
         private static readonly TimeSpan ListingsTtl = TimeSpan.FromMinutes(10);
         private static readonly TimeSpan PastLedgerTtl = TimeSpan.FromHours(6);
         private static readonly TimeSpan PastReceiptsTtl = TimeSpan.FromMinutes(30);
@@ -45,11 +56,14 @@ namespace Fin.Infrastructure.Finance.External
         private readonly SemaphoreSlim _tokenLock = new(1, 1);
         private readonly SemaphoreSlim _requestGate = new(MaxParallelRequests, MaxParallelRequests);
         private readonly Dictionary<string, (DateTime Until, object Value)> _cache = [];
-        // state -> code_verifier of PKCE flows that are waiting for the Etsy callback.
+        /// <summary>state → code_verifier của các lượt đăng nhập PKCE đang chờ Etsy gọi lại.</summary>
         private readonly Dictionary<string, string> _pendingAuthorizations = [];
-        // A valid key is remembered; a rejected key is checked again after 30 seconds so a freshly fixed key is picked up.
+        /// <summary>
+        /// Kết quả kiểm tra key gần nhất: key đúng thì nhớ luôn; key bị từ chối thì sau 30 giây kiểm tra lại để nhận key vừa sửa.
+        /// </summary>
         private (string Key, string? Error, DateTime CheckedAt)? _keyCheck;
 
+        /// <summary>Nhận HttpClient factory, cấu hình Etsy, đường dẫn file token và đồng hồ.</summary>
         public EtsyClient(IHttpClientFactory httpClientFactory, IOptionsMonitor<EtsyOptions> options, FinanceStoragePaths paths, TimeProvider timeProvider)
         {
             _httpClientFactory = httpClientFactory;
@@ -58,16 +72,22 @@ namespace Fin.Infrastructure.Finance.External
             _timeProvider = timeProvider;
         }
 
+        /// <summary>Sẵn sàng gọi API: đã điền key và đã có file token.</summary>
         public bool IsReady => HasKeys && File.Exists(_paths.EtsyTokenFile);
 
+        /// <summary>Cấu hình Etsy hiện tại (đọc lại mỗi lần để nhận thay đổi trong file cấu hình).</summary>
         private EtsyOptions Settings => _options.CurrentValue;
 
+        /// <summary>Đã điền ApiKey và SharedSecret.</summary>
         private bool HasKeys => !string.IsNullOrWhiteSpace(Settings.ApiKey) && !string.IsNullOrWhiteSpace(Settings.SharedSecret);
 
+        /// <summary>Giá trị header x-api-key: "ApiKey:SharedSecret".</summary>
         private string ApiKeyHeader => $"{Settings.ApiKey.Trim()}:{Settings.SharedSecret.Trim()}";
 
+        /// <summary>Giờ UTC hiện tại (qua TimeProvider để test thay được).</summary>
         private DateTime UtcNow => _timeProvider.GetUtcNow().UtcDateTime;
 
+        /// <summary>Trạng thái: có key không, key có bị Etsy từ chối không, đã kết nối chưa, shop id.</summary>
         public async Task<EtsyConnectionStatus> GetStatusAsync(CancellationToken cancellationToken)
         {
             var keyError = HasKeys ? await CheckKeysAsync(cancellationToken) : null;
@@ -75,6 +95,10 @@ namespace Fin.Infrastructure.Finance.External
             return new EtsyConnectionStatus(HasKeys, keyError, File.Exists(_paths.EtsyTokenFile), shopId, Settings.RedirectUri);
         }
 
+        /// <summary>
+        /// Tạo địa chỉ đăng nhập Etsy theo OAuth PKCE: kiểm tra key → sinh code_verifier, code_challenge (SHA-256) và state
+        /// ngẫu nhiên → nhớ state → ghép địa chỉ trang đăng nhập với các tham số.
+        /// </summary>
         public async Task<string> CreateAuthorizeUrlAsync(CancellationToken cancellationToken)
         {
             EnsureKeys();
@@ -104,6 +128,10 @@ namespace Fin.Infrastructure.Finance.External
             return AuthorizeEndpoint + "?" + string.Join("&", query.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
         }
 
+        /// <summary>
+        /// Etsy gọi lại sau khi người dùng đồng ý: lấy code_verifier theo state (không có thì phiên hết hạn) → đổi code lấy
+        /// token và lưu file → xóa dữ liệu giữ tạm → chưa cấu hình ShopId thì tự tìm shop của tài khoản.
+        /// </summary>
         public async Task CompleteAuthorizationAsync(string code, string state, CancellationToken cancellationToken)
         {
             string? verifier;
@@ -132,6 +160,7 @@ namespace Fin.Infrastructure.Finance.External
             }
         }
 
+        /// <summary>Ngắt kết nối: xóa dữ liệu giữ tạm và file token.</summary>
         public void Disconnect()
         {
             InvalidateCache();
@@ -141,6 +170,7 @@ namespace Fin.Infrastructure.Finance.External
             }
         }
 
+        /// <summary>Xóa toàn bộ dữ liệu đang giữ tạm (nút "Làm mới").</summary>
         public void InvalidateCache()
         {
             lock (_cache)
@@ -149,6 +179,10 @@ namespace Fin.Infrastructure.Finance.External
             }
         }
 
+        /// <summary>
+        /// Đơn đã thanh toán trong khoảng ngày: chia thành các khoảng 30 ngày, đọc song song (mỗi khoảng giữ tạm riêng), bỏ
+        /// đơn đã hủy hoặc đã hoàn toàn bộ (không còn là doanh thu), gộp lại và bỏ đơn trùng.
+        /// </summary>
         public async Task<IReadOnlyList<EtsyReceipt>> GetPaidReceiptsAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
         {
             var windows = await Task.WhenAll(Windows(from, to).Select(w => CachedAsync($"receipts:{w.Start}:{w.End}",
@@ -159,7 +193,6 @@ namespace Fin.Infrastructure.Finance.External
                     var items = await ReadAllAsync("đơn",
                         (shopId, offset) => $"{ApiBase}/shops/{shopId}/receipts?min_created={min}&max_created={max}&was_paid=true&was_canceled=false&limit={PageSize}&offset={offset}",
                         cancellationToken);
-                    // Canceled and fully refunded orders are no longer revenue.
                     return items
                         .Where(r => (r.TryGetProperty("status", out var st) ? st.GetString()?.ToLowerInvariant() : null) is not ("canceled" or "fully refunded"))
                         .Select(MapReceipt)
@@ -168,6 +201,7 @@ namespace Fin.Infrastructure.Finance.External
             return windows.SelectMany(w => w).DistinctBy(r => r.ReceiptId).ToList();
         }
 
+        /// <summary>Sản phẩm đang bán và đã hết hàng (kèm ảnh), giữ tạm 10 phút.</summary>
         public Task<IReadOnlyList<EtsyListing>> GetListingsAsync(CancellationToken cancellationToken) =>
             CachedAsync<IReadOnlyList<EtsyListing>>("listings", ListingsTtl, async () =>
             {
@@ -177,9 +211,12 @@ namespace Fin.Infrastructure.Finance.External
                 return states.SelectMany(items => items).Select(MapListing).ToList();
             });
 
+        /// <summary>
+        /// Sao kê Etsy Payments trong khoảng ngày. Etsy không nhận khoảng dài hơn 31 ngày nên đọc từng khoảng 30 ngày
+        /// song song rồi gộp, bỏ dòng trùng.
+        /// </summary>
         public async Task<IReadOnlyList<EtsyLedgerEntry>> GetLedgerEntriesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
         {
-            // Etsy refuses a ledger window longer than 31 days, so a longer range is read window by window.
             var windows = await Task.WhenAll(Windows(from, to).Select(w => CachedAsync($"ledger:{w.Start}:{w.End}",
                 w.End < Today ? PastLedgerTtl : CurrentWindowTtl,
                 async () =>
@@ -193,9 +230,10 @@ namespace Fin.Infrastructure.Finance.External
             return windows.SelectMany(w => w).DistinctBy(e => e.EntryId).ToList();
         }
 
+        /// <summary>Ngày hôm nay theo giờ máy.</summary>
         private DateOnly Today => DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
 
-        // Consecutive windows of at most WindowDays days covering from..to.
+        /// <summary>Chia from..to thành các khoảng liên tiếp, mỗi khoảng tối đa WindowDays ngày.</summary>
         private static IEnumerable<(DateOnly Start, DateOnly End)> Windows(DateOnly from, DateOnly to)
         {
             for (var start = from; start <= to; start = start.AddDays(WindowDays))
@@ -205,6 +243,7 @@ namespace Fin.Infrastructure.Finance.External
             }
         }
 
+        /// <summary>Lấy từ bộ nhớ tạm nếu còn hạn; không thì chạy `load`, lưu lại với hạn `ttl` rồi trả về.</summary>
         private async Task<T> CachedAsync<T>(string key, TimeSpan ttl, Func<Task<T>> load)
         {
             lock (_cache)
@@ -222,12 +261,16 @@ namespace Fin.Infrastructure.Finance.External
             return value;
         }
 
+        /// <summary>Đổi khoảng ngày thành giây Unix: từ đầu ngày `from` đến cuối ngày `to`.</summary>
         private static (long Min, long Max) UnixRange(DateOnly from, DateOnly to) =>
             (new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue)).ToUnixTimeSeconds(),
              new DateTimeOffset(to.ToDateTime(TimeOnly.MaxValue)).ToUnixTimeSeconds());
 
-        // Reads every page of a shop collection, in order; `what` names the data in error messages.
-        // Etsy tells the total on the first page, so the other pages are then read side by side.
+        /// <summary>
+        /// Đọc mọi trang của một danh sách thuộc shop, đúng thứ tự (`what` là tên dữ liệu dùng trong câu báo lỗi).
+        /// Luồng: lấy token và shop id → đọc trang đầu (Etsy cho biết tổng số) → đọc song song các trang còn lại → nếu
+        /// Etsy không cho tổng hoặc có thêm dòng trong lúc đọc thì đọc tiếp cho đến khi gặp trang chưa đầy.
+        /// </summary>
         private async Task<List<JsonElement>> ReadAllAsync(string what, Func<string, int, string> url, CancellationToken cancellationToken)
         {
             EnsureKeys();
@@ -250,7 +293,6 @@ namespace Fin.Infrastructure.Finance.External
                 last = pages[^1].Items.Count;
                 offset = (offsets[^1]) + PageSize;
             }
-            // No total given, or items were added meanwhile: keep reading until a page is not full.
             while (last == PageSize)
             {
                 var page = await ReadPageAsync(client, url(shop, offset), shopId, what, cancellationToken);
@@ -261,6 +303,10 @@ namespace Fin.Infrastructure.Finance.External
             return items;
         }
 
+        /// <summary>
+        /// Đọc một trang (chờ lượt trong giới hạn request song song): lỗi HTTP thì đổi thành EtsyException; trả về các dòng
+        /// và tổng số Etsy báo.
+        /// </summary>
         private async Task<(List<JsonElement> Items, int Total)> ReadPageAsync(HttpClient client, string url, string shopId, string what, CancellationToken cancellationToken)
         {
             await _requestGate.WaitAsync(cancellationToken);
@@ -283,6 +329,11 @@ namespace Fin.Infrastructure.Finance.External
             }
         }
 
+        /// <summary>
+        /// Đổi lỗi HTTP của Etsy thành câu báo dễ hiểu. 401 = token hết hạn / bị thu hồi: ngắt kết nối và yêu cầu kết nối
+        /// lại. 403 = thiếu quyền (token cấp trước khi thêm listings_r thì kết nối lại sẽ có thêm quyền) hoặc sai tài khoản /
+        /// ShopId. Lỗi khác báo kèm mã và nội dung lỗi.
+        /// </summary>
         private EtsyException ApiError(HttpStatusCode status, string body, string shopId, string what)
         {
             if (status == HttpStatusCode.Unauthorized)
@@ -292,7 +343,6 @@ namespace Fin.Infrastructure.Finance.External
             }
             if (status == HttpStatusCode.Forbidden)
             {
-                // A token issued before listings_r was added lacks that scope: connecting again grants it.
                 return new EtsyException($"Etsy không cho đọc {what} của shop {shopId}: {EtsyError(body).TrimEnd('.')}. "
                     + "Nếu đã kết nối Etsy từ trước, hãy bấm \"Kết nối Etsy\" lại một lần để cấp thêm quyền. "
                     + $"Kiểm tra cả việc đăng nhập đúng tài khoản chủ shop, và ShopId trong {SettingsFile} (nếu có điền) là đúng.");
@@ -300,6 +350,7 @@ namespace Fin.Infrastructure.Finance.External
             return new EtsyException($"Etsy API lỗi ({(int)status}): {EtsyError(body)}");
         }
 
+        /// <summary>Đổi JSON sản phẩm của Etsy thành EtsyListing (ảnh nhỏ đầu tiên, giá và loại tiền).</summary>
         private static EtsyListing MapListing(JsonElement listing)
         {
             string? image = null;
@@ -326,6 +377,9 @@ namespace Fin.Infrastructure.Finance.External
                 currency.ToUpperInvariant());
         }
 
+        /// <summary>
+        /// Đổi JSON một dòng sao kê thành EtsyLedgerEntry: ngày theo giờ máy, số tiền từ cent sang đơn vị tiền.
+        /// </summary>
         private static EtsyLedgerEntry MapLedgerEntry(JsonElement entry)
         {
             var created = entry.TryGetProperty("created_timestamp", out var ts) && ts.ValueKind == JsonValueKind.Number
@@ -342,12 +396,18 @@ namespace Fin.Infrastructure.Finance.External
                 string.IsNullOrEmpty(currency) ? "USD" : currency.ToUpperInvariant());
         }
 
+        /// <summary>Lấy chuỗi của thuộc tính JSON; không có thì chuỗi rỗng.</summary>
         private static string Text(JsonElement parent, string name) =>
             parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : string.Empty;
 
+        /// <summary>Lấy số nguyên của thuộc tính JSON; không có thì 0.</summary>
         private static int Int(JsonElement parent, string name) =>
             parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32() : 0;
 
+        /// <summary>
+        /// Đổi JSON đơn của Etsy thành EtsyReceipt: loại tiền, các dòng sản phẩm, ngày theo giờ máy, tổng tiền đã hoàn,
+        /// thuế = thuế bán hàng + VAT.
+        /// </summary>
         private static EtsyReceipt MapReceipt(JsonElement receipt)
         {
             var currency = receipt.TryGetProperty("grandtotal", out var grandTotal) && grandTotal.TryGetProperty("currency_code", out var code)
@@ -381,6 +441,7 @@ namespace Fin.Infrastructure.Finance.External
                 refunded);
         }
 
+        /// <summary>Đọc số tiền Etsy dạng { amount, divisor } thành số thập phân; không có thì 0.</summary>
         private static decimal Money(JsonElement parent, string name)
         {
             if (!parent.TryGetProperty(name, out var money) || money.ValueKind != JsonValueKind.Object)
@@ -391,6 +452,7 @@ namespace Fin.Infrastructure.Finance.External
             return divisor == 0 ? 0 : money.GetProperty("amount").GetDecimal() / divisor;
         }
 
+        /// <summary>Chưa điền ApiKey / SharedSecret thì báo lỗi.</summary>
         private void EnsureKeys()
         {
             if (!HasKeys)
@@ -399,6 +461,10 @@ namespace Fin.Infrastructure.Finance.External
             }
         }
 
+        /// <summary>
+        /// Kiểm tra key bằng cách gọi openapi-ping của Etsy; trả về câu báo lỗi hoặc null nếu key đúng (dùng kết quả nhớ
+        /// nếu còn hiệu lực). Mất mạng thì báo không kết nối được nhưng không kết luận key sai và không nhớ kết quả.
+        /// </summary>
         private async Task<string?> CheckKeysAsync(CancellationToken cancellationToken)
         {
             var key = ApiKeyHeader;
@@ -425,7 +491,6 @@ namespace Fin.Infrastructure.Finance.External
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
             {
-                // Offline: do not conclude that the key is wrong, and do not cache the result.
                 return "Không kết nối được tới Etsy (kiểm tra Internet).";
             }
 
@@ -433,8 +498,10 @@ namespace Fin.Infrastructure.Finance.External
             return error;
         }
 
+        /// <summary>Token lưu trong file: access token, refresh token, thời điểm hết hạn, shop id.</summary>
         private sealed record TokenData(string AccessToken, string RefreshToken, DateTime ExpiresAt, string? ShopId = null);
 
+        /// <summary>Đọc file token; không có hoặc file hỏng thì null.</summary>
         private TokenData? ReadToken()
         {
             try
@@ -447,6 +514,10 @@ namespace Fin.Infrastructure.Finance.External
             }
         }
 
+        /// <summary>
+        /// Gọi Etsy lấy token (bằng code hoặc refresh token) rồi lưu file; hết hạn sớm hơn 60 giây cho an toàn. Refresh
+        /// token hết hạn / bị thu hồi thì không cứu được: ngắt kết nối để giao diện yêu cầu kết nối lại.
+        /// </summary>
         private async Task<TokenData> RequestTokenAsync(Dictionary<string, string> form, string? shopId, CancellationToken cancellationToken)
         {
             using var client = _httpClientFactory.CreateClient();
@@ -455,7 +526,6 @@ namespace Fin.Infrastructure.Finance.External
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                // An expired or revoked refresh token cannot be recovered; dropping it makes the UI ask to connect again.
                 if (form["grant_type"] == "refresh_token")
                 {
                     Disconnect();
@@ -474,6 +544,9 @@ namespace Fin.Infrastructure.Finance.External
             return token;
         }
 
+        /// <summary>
+        /// Lấy token còn hạn (mỗi lúc chỉ một luồng): chưa kết nối thì báo lỗi; hết hạn thì dùng refresh token xin token mới.
+        /// </summary>
         private async Task<TokenData> GetTokenAsync(CancellationToken cancellationToken)
         {
             await _tokenLock.WaitAsync(cancellationToken);
@@ -503,6 +576,7 @@ namespace Fin.Infrastructure.Finance.External
             }
         }
 
+        /// <summary>Tạo HttpClient có sẵn header x-api-key và Bearer token.</summary>
         private HttpClient CreateApiClient(string accessToken)
         {
             var client = _httpClientFactory.CreateClient();
@@ -511,6 +585,7 @@ namespace Fin.Infrastructure.Finance.External
             return client;
         }
 
+        /// <summary>Hỏi Etsy shop của tài khoản đang đăng nhập (users/me), lưu shop id vào file token rồi trả về.</summary>
         private async Task<string> DetectShopIdAsync(TokenData token, CancellationToken cancellationToken)
         {
             using var client = CreateApiClient(token.AccessToken);
@@ -541,6 +616,10 @@ namespace Fin.Infrastructure.Finance.External
             return shopId;
         }
 
+        /// <summary>
+        /// Lấy câu lỗi trong JSON Etsy trả về; không phải JSON (trang lỗi HTML, thông báo proxy) thì hiện thẳng nội dung,
+        /// cắt còn 300 ký tự.
+        /// </summary>
         private static string EtsyError(string body)
         {
             try
@@ -553,11 +632,11 @@ namespace Fin.Infrastructure.Finance.External
             }
             catch (JsonException)
             {
-                // Not JSON (HTML error page, proxy message): fall through and show the raw text.
             }
             return body.Length > 300 ? body[..300] : body;
         }
 
+        /// <summary>Mã hóa base64 dạng an toàn cho địa chỉ web (bỏ "=", đổi "+" "/" thành "-" "_").</summary>
         private static string Base64Url(byte[] bytes) =>
             Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }

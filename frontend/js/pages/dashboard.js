@@ -1,17 +1,25 @@
-// Trang Tổng quan (#/dashboard).
+// Trang Tổng quan (#/dashboard): số liệu nhanh, biểu đồ 7 ngày, cơ cấu doanh thu, sản phẩm bán chạy, giao dịch gần đây.
+/** Trang Tổng quan; `charts` = các biểu đồ đang vẽ (hủy trước khi vẽ lại). */
 const DashboardPage = {
   state: null,
   charts: [],
 
+  /** Trạng thái ban đầu: tab Tổng quan, khoảng 7 ngày. */
   init() {
     this.state = { tab: "overview", range: "7days" };
   },
 
+  /** Hủy các biểu đồ đang vẽ. */
   destroy() {
     this.charts.forEach((c) => c.destroy());
     this.charts = [];
   },
 
+  /**
+   * Vẽ trang: lọc thu / chi theo khoảng đang chọn (hôm nay / 7 ngày / tháng này) → tính tổng thu, chi, kết quả →
+   * chuẩn bị số liệu 7 ngày, cơ cấu theo nhóm sản phẩm, 5 đơn lớn nhất, giao dịch gần đây → vẽ HTML theo tab → gắn
+   * sự kiện (đổi tab, khoảng ngày, mở trang) → vẽ biểu đồ cột và biểu đồ tròn bằng Chart.js.
+   */
   render(root) {
     this.destroy();
     const { incomes, expenses, ccy } = store;

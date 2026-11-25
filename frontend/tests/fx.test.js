@@ -1,7 +1,9 @@
+// Test tỷ giá phía frontend: nạp tỷ giá, chọn tỷ giá theo ngày / tháng, quy đổi, trang Tỷ giá.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadScripts } = require("./load");
 
+/** Các tên cần lấy ra từ script để test. */
 const NAMES = ["loadFx", "eurToUsdOn", "hasDailyRate", "hasMonthlyRate", "toDisplay", "fromDisplay", "FxPage"];
 
 /** Nạp script với API giả trả tỷ giá tháng / ngày, rồi gọi loadFx() như khi mở web. */

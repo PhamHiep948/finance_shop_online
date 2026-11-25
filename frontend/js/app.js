@@ -1,4 +1,6 @@
-// Khung giao diện (sidebar, topbar, hộp xác nhận, toast) và điều hướng theo hash (#/dashboard...).
+// Khung giao diện (sidebar, topbar, hộp xác nhận, toast), điều hướng theo hash (#/dashboard...), ô gõ ngày dùng chung
+// và khởi động app (tải dữ liệu, tỷ giá, hỏi đồng bộ Etsy mỗi phút).
+/** Các mục menu bên trái: đường dẫn, tên, biểu tượng. */
 const NAV_ITEMS = [
   { to: "/dashboard", label: "Tổng quan", icon: "layout-dashboard" },
   { to: "/incomes", label: "Khoản thu", icon: "trending-up" },
@@ -11,10 +13,12 @@ const NAV_ITEMS = [
   { to: "/trash", label: "Thùng rác", icon: "trash-2" },
 ];
 
+/** Tên trang (thanh breadcrumb) và mô tả ngắn dưới tên, theo đường dẫn. */
 const PAGE_METAS = {
   "/dashboard": { breadcrumb: "Tổng quan", desc: "Tổng quan tình hình tài chính & kinh doanh" },
   "/incomes": { breadcrumb: "Khoản thu", desc: "Quản lý doanh thu từ đơn hàng & bán lẻ" },
   "/expenses": { breadcrumb: "Khoản chi", desc: "Theo dõi chi phí hoạt động & đối soát thuế" },
+  "/ledger": { breadcrumb: "Thu & chi", desc: "Khoản thu và khoản chi cùng một bộ lọc, mở từ trang Báo cáo" },
   "/reports": { breadcrumb: "Báo cáo", desc: "Báo cáo tài chính & phân tích lợi nhuận" },
   "/etsy-stats": { breadcrumb: "Sản phẩm & Quảng cáo", desc: "Sản phẩm Etsy nhiều lượt xem & tiền quảng cáo theo tháng" },
   "/translations": { breadcrumb: "Bản dịch", desc: "Nhập bản dịch tiếng Đức cho giao diện web" },
@@ -23,10 +27,12 @@ const PAGE_METAS = {
   "/trash": { breadcrumb: "Thùng rác", desc: "Khôi phục hoặc xóa vĩnh viễn các khoản đã xóa" },
 };
 
+/** Đường dẫn → đối tượng trang (mỗi trang có init / render / destroy). */
 const ROUTES = {
   "/dashboard": DashboardPage,
   "/incomes": IncomesPage,
   "/expenses": ExpensesPage,
+  "/ledger": LedgerPage,
   "/reports": ReportsPage,
   "/etsy-stats": EtsyStatsPage,
   "/translations": TranslationsPage,
@@ -35,10 +41,17 @@ const ROUTES = {
   "/trash": TrashPage,
 };
 
+/** Giao diện tối đang bật không (nhớ trong localStorage). */
 let darkMode = localStorage.getItem("fm_theme") === "dark";
+/** Hàm chạy khi bấm nút đồng ý của hộp xác nhận đang mở. */
 let confirmHandler = null;
+/** Trang đang hiện: đường dẫn, đối tượng trang, tham số trên địa chỉ. */
 const current = { path: null, page: null, query: new URLSearchParams() };
 
+/**
+ * Vẽ khung app một lần: sidebar, topbar (nút ngôn ngữ, loại tiền, sáng / tối), hộp xác nhận, vùng toast; rồi gắn sự
+ * kiện cho các nút đó và hộp xác nhận (bấm nền hoặc Hủy để đóng, bấm đồng ý thì đóng rồi chạy hàm đã giao).
+ */
 function renderShell() {
   document.getElementById("root").innerHTML = `
     <aside class="sidebar-new">
@@ -133,6 +146,9 @@ function renderShell() {
   });
 }
 
+/**
+ * Áp dụng giao diện sáng / tối theo darkMode, lưu lựa chọn và cập nhật biểu tượng / chú thích của nút.
+ */
 function applyTheme() {
   document.documentElement.dataset.theme = darkMode ? "dark" : "light";
   localStorage.setItem("fm_theme", darkMode ? "dark" : "light");
@@ -171,8 +187,10 @@ function openConfirm(text, onOk, opts = {}) {
   document.getElementById("confirm-ok").innerHTML = `${icon(opts.icon || "trash-2")} ${esc(opts.okLabel || "Xóa")}`;
   document.getElementById("confirm-modal").classList.add("open");
 }
+/** Lưu ý hiện trong hộp xác nhận xóa: khoản vào Thùng rác và khôi phục được trong 30 ngày. */
 const TRASH_NOTE = "Khoản bị xóa sẽ được chuyển vào Thùng rác và có thể khôi phục trong 30 ngày.";
 
+/** Đóng hộp xác nhận và bỏ hàm đang chờ. */
 function closeConfirm() {
   confirmHandler = null;
   document.getElementById("confirm-modal").classList.remove("open");
@@ -188,12 +206,14 @@ function navigate(to, replace = false) {
   }
 }
 
+/** Tách địa chỉ sau dấu # thành đường dẫn (mặc định /dashboard) và tham số. */
 function parseHash() {
   const raw = location.hash.slice(1) || "/dashboard";
   const [path, qs = ""] = raw.split("?");
   return { path, query: new URLSearchParams(qs) };
 }
 
+/** Đánh dấu mục menu đang mở, cập nhật breadcrumb và mô tả trang. */
 function updateShell(path) {
   const meta = PAGE_METAS[path];
   document.querySelectorAll(".nav-btn-new").forEach((a) => a.classList.toggle("active", a.dataset.path === path));
@@ -203,6 +223,10 @@ function updateShell(path) {
   document.getElementById("page-desc").textContent = meta.desc;
 }
 
+/**
+ * Hiện trang theo địa chỉ hiện tại: đường dẫn lạ thì về Tổng quan; đổi trang thì hủy trang cũ, khởi tạo trang mới,
+ * cập nhật khung và cuộn về đầu; rồi vẽ trang với tham số mới.
+ */
 function route() {
   const { path, query } = parseHash();
   const page = ROUTES[path];
@@ -226,17 +250,19 @@ function route() {
   }
 }
 
+/** Vẽ lại trang đang mở (gọi mỗi khi dữ liệu / loại tiền / ngôn ngữ đổi). */
 function renderPage() {
   if (current.page) current.page.render(document.getElementById("page"), current.query);
 }
 
 // ---- Ô ngày gõ số dd/mm/yyyy (dateFieldHtml trong format.js), dùng chung cho mọi trang
+/** Ô gõ ngày: định dạng dd/mm/yyyy ngay khi gõ (xóa thì để nguyên). */
 document.addEventListener("input", (e) => {
   const t = e.target;
   if (!t.classList?.contains("date-text") || e.inputType?.startsWith("delete")) return;
   t.value = maskDateText(t.value);
 });
-// Bấm vào ô ngày: chọn sẵn cả ngày cũ để gõ là thay luôn.
+/** Bấm vào ô ngày: chọn sẵn cả ngày cũ để gõ là thay luôn. */
 document.addEventListener("focusin", (e) => {
   const t = e.target;
   if (t.classList?.contains("date-text")) setTimeout(() => { if (document.activeElement === t) t.select(); });
@@ -244,7 +270,7 @@ document.addEventListener("focusin", (e) => {
 
 /**
  * Định dạng khi đang gõ ngày: gõ đủ ngày thì tự nhảy sang tháng, đủ tháng thì nhảy sang năm (dd/mm/yyyy).
- * Ngày bắt đầu bằng 4–9, tháng bắt đầu bằng 2–9 hoặc gõ "/" sau 1 chữ số → tự thêm số 0 và nhảy luôn.
+ * Chữ số đầu không thể là hàng chục (ngày 4–9, tháng 2–9) hoặc gõ "/" sau 1 chữ số → tự thêm số 0 và nhảy luôn.
  */
 function maskDateText(raw) {
   const seg = ["", "", ""];
@@ -255,7 +281,6 @@ function maskDateText(raw) {
       if (i < 2 && seg[i].length === max[i]) i++;
       if (seg[i].length >= max[i]) continue;
       seg[i] += ch;
-      // Chữ số đầu không thể là hàng chục (ngày 4–9, tháng 2–9) → hiểu là 0x và sang phần sau.
       if (i < 2 && seg[i].length === 1 && Number(ch) > (i === 0 ? 3 : 1)) { seg[i] = "0" + ch; i++; }
     } else if (/[/.\-\s]/.test(ch) && i < 2 && seg[i]) {
       if (seg[i].length === 1) seg[i] = "0" + seg[i];
@@ -268,22 +293,25 @@ function maskDateText(raw) {
   if (seg[1].length === 2) out += "/" + seg[2];
   return out;
 }
+/** Ô ngày: Enter để áp dụng, Esc để trả về ngày đang có. */
 document.addEventListener("keydown", (e) => {
   const t = e.target;
   if (!t.classList?.contains("date-text")) return;
   if (e.key === "Enter") { e.preventDefault(); commitDateText(t); }
   else if (e.key === "Escape") t.value = dmy(t.parentElement.querySelector(".date-native").value);
 });
+/** Rời ô ngày thì áp dụng ngày vừa gõ. */
 document.addEventListener("focusout", (e) => {
   if (e.target.classList?.contains("date-text")) commitDateText(e.target, e.relatedTarget);
 });
+/** Bấm nút lịch cạnh ô ngày thì mở lịch của ô ngày ẩn. */
 document.addEventListener("click", (e) => {
   const btn = e.target.closest?.(".date-pick-btn");
   if (!btn) return;
   const native = btn.parentElement.querySelector(".date-native");
   try { native.showPicker(); } catch { native.focus(); }
 });
-// Chọn trên lịch → hiện lại ngày dạng dd/mm/yyyy trong ô gõ.
+/** Chọn trên lịch → hiện lại ngày dạng dd/mm/yyyy trong ô gõ. */
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.classList?.contains("date-native")) t.parentElement.querySelector(".date-text").value = dmy(t.value);
@@ -311,12 +339,15 @@ function commitDateText(text, next) {
 }
 
 // ---- Đồng bộ Etsy tự động: mỗi phút hỏi backend; có lần chạy mới nhập thêm đơn thì tải lại dữ liệu.
+/**
+ * Hỏi trạng thái đồng bộ Etsy tự động (mỗi phút). Backend vừa ghi / cập nhật tiền quảng cáo (mỗi giờ) hoặc vừa nhập
+ * thêm đơn mới thì báo và tải lại dữ liệu; chỉ đổi trạng thái bật / tắt thì vẽ lại trang.
+ */
 async function pollEtsyAuto() {
   let a;
   try { a = await etsyAutoSync(); } catch { return; }
   const changed = store.etsyAuto?.enabled !== a.enabled;
   store.etsyAuto = a;
-  // Mỗi giờ backend tự ghi / cập nhật tiền quảng cáo Etsy vào Khoản chi.
   if (store.etsyAdsSeen !== undefined && a.adsLastRunAt !== store.etsyAdsSeen && a.lastAdsImported > 0) {
     toast(`Đã cập nhật tiền quảng cáo Etsy vào Khoản chi (${a.lastAdsImported} tháng)`);
     reload();
@@ -332,7 +363,10 @@ async function pollEtsyAuto() {
   if (changed) emitStore();
 }
 
-/** Nút "Lên đầu trang" ở góc dưới phải, dùng chung mọi trang; chỉ hiện khi đã cuộn xuống quá một màn hình nhỏ. */
+/**
+ * Nút "Lên đầu trang" ở góc dưới phải, chỉ hiện khi đã cuộn xuống quá 400 px. Gắn ngoài #root để không mất khi khung
+ * trang vẽ lại.
+ */
 function initBackToTop() {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -344,7 +378,6 @@ function initBackToTop() {
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" });
   });
-  // Gắn ngoài #root để không mất khi khung trang vẽ lại.
   document.body.appendChild(btn);
   const update = () => btn.classList.toggle("is-visible", window.scrollY > 400);
   window.addEventListener("scroll", update, { passive: true });

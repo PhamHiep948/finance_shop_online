@@ -1,3 +1,4 @@
+// Giữ khoản chi "Quảng cáo" của mỗi tháng khớp với phí quảng cáo Etsy.
 using System.Globalization;
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
@@ -10,9 +11,11 @@ using Microsoft.Extensions.Options;
 
 namespace Fin.Service.Finance.Services
 {
-    // Keeps one expense entry of category "Quảng cáo" per month in step with the Etsy advertising of that month:
-    // created as soon as there is a charge, then updated while Etsy adds charges (the running month) or credits.
-    // An entry the user corrected by hand, deleted, or that lies in a locked period is left as it is.
+    /// <summary>
+    /// Mỗi tháng có đúng một khoản chi loại "Quảng cáo" khớp với phí quảng cáo Etsy của tháng đó: tạo ngay khi có phí,
+    /// rồi cập nhật khi Etsy tính thêm (tháng đang chạy) hoặc hoàn phí. Khoản người dùng đã sửa tay, đã xóa, hoặc thuộc
+    /// kỳ đã khóa sổ thì để nguyên.
+    /// </summary>
     public sealed class EtsyAdsImporter
     {
         private const string AdsCategory = "Quảng cáo";
@@ -25,6 +28,7 @@ namespace Fin.Service.Finance.Services
         private readonly TimeProvider _timeProvider;
         private readonly PeriodLockPolicy _periodLock;
 
+        /// <summary>Nhận unit of work, Etsy client, lịch sử, cấu hình Etsy, đồng hồ và quy tắc khóa sổ.</summary>
         public EtsyAdsImporter(IFinanceUnitOfWork unitOfWork, IEtsyClient etsyClient, AuditTrail auditTrail, IOptionsMonitor<EtsyOptions> options,
             TimeProvider timeProvider, PeriodLockPolicy periodLock)
         {
@@ -36,9 +40,14 @@ namespace Fin.Service.Finance.Services
             _periodLock = periodLock;
         }
 
+        /// <summary>Ngày hôm nay theo giờ máy.</summary>
         private DateOnly Today => DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
 
-        // Months lists every month that from..to touches (whole months); the Range* totals count only the days from..to.
+        /// <summary>
+        /// Phí quảng cáo cho trang Sản phẩm &amp; Quảng cáo. Months gồm mọi tháng mà from..to chạm tới (cả tháng); các số
+        /// Range* chỉ tính trong đúng các ngày from..to. Luồng: đọc sao kê cả các tháng → tính theo tháng và theo khoảng
+        /// ngày → gắn trạng thái khoản chi đã có của từng tháng (đã ghi, số tiền, đã sửa tay, đã xóa).
+        /// </summary>
         public async Task<EtsyFeesResponse> GetAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
         {
             var extraTypes = _options.CurrentValue.AdLedgerTypes;
@@ -75,10 +84,12 @@ namespace Fin.Service.Finance.Services
         }
 
         /// <summary>
-        /// Cập nhật khoản chi quảng cáo của các tháng <paramref name="fromMonth"/>..<paramref name="toMonth"/> theo Etsy:
+        /// Cập nhật khoản chi quảng cáo của các tháng fromMonth..toMonth theo Etsy:
         /// tháng có phí mà chưa có khoản chi thì thêm; khoản đã có thì cập nhật số tiền và loại tiền theo Etsy.
         /// Bỏ qua khoản đã xóa, khoản người dùng đã sửa tay, và khoản thuộc kỳ đã khóa sổ.
-        /// Khoản cũ chưa nhớ số Etsy mà vẫn đúng số Etsy thì chỉ ghi nhớ lại (không tính là thay đổi).
+        /// Khoản đã đúng số mà chưa ghi nhớ số Etsy thì chỉ ghi nhớ lại (không tính là thay đổi).
+        /// Giống đơn Etsy, đây là dữ liệu gốc nên được ghi cả vào kỳ đã khóa (khi thêm mới). Thêm / sửa và ghi lịch sử
+        /// trong một transaction.
         /// </summary>
         public async Task<EtsyAdsSyncResponse> SyncAsync(DateOnly fromMonth, DateOnly toMonth, string auditNote, CancellationToken cancellationToken)
         {
@@ -127,7 +138,6 @@ namespace Fin.Service.Finance.Services
             var categoryId = await _unitOfWork.CategoryRepository.FindIdByNameAsync(CategoryKinds.Expense, AdsCategory, cancellationToken)
                 ?? await _unitOfWork.CategoryRepository.FindIdByNameAsync(CategoryKinds.Expense, FallbackCategory, cancellationToken);
 
-            // Like Etsy orders, these are source data and may be filled into a locked period.
             await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
                 var created = fresh.Select(m => ToEntry(m, categoryId)).ToList();
@@ -149,14 +159,16 @@ namespace Fin.Service.Finance.Services
             return new EtsyAdsSyncResponse(fresh.Count, changed.Count(c => c.Before is not null));
         }
 
-        // Etsy ad expenses of these months by order code (ADS-yyyy-MM), deleted ones included.
+        /// <summary>
+        /// Khoản chi quảng cáo Etsy của các tháng này theo mã ADS-yyyy-MM, kể cả khoản đã xóa. Một tháng lẽ ra chỉ có một
+        /// khoản; nếu có hai thì ưu tiên khoản đang dùng.
+        /// </summary>
         private async Task<Dictionary<string, LedgerEntry>> ExpensesAsync(IEnumerable<EtsyAdsMonthDto> months, CancellationToken cancellationToken)
         {
             var entries = await _unitOfWork.LedgerEntryRepository.GetByOrderCodesAsync(
                 LedgerKinds.Expense, SalesValues.ChannelEtsy, months.Select(m => EtsyAdsCalculator.OrderCode(m.Month)).ToList(), cancellationToken);
             return entries
                 .GroupBy(e => e.OrderCode!)
-                // Two entries for one month should not exist; prefer the one still in use.
                 .ToDictionary(g => g.Key, g => g.OrderBy(e => e.IsDeleted).ThenBy(e => e.Id).First());
         }
 
@@ -176,6 +188,7 @@ namespace Fin.Service.Finance.Services
             return !oldWay && !newWay;
         }
 
+        /// <summary>Sao chép chi tiết rồi sửa trên bản sao, để EF nhận ra cột JSON đã thay đổi.</summary>
         private static LedgerDetails Copy(LedgerDetails details, Action<LedgerDetails> change)
         {
             var copy = new LedgerDetails
@@ -209,6 +222,9 @@ namespace Fin.Service.Finance.Services
             return note;
         }
 
+        /// <summary>
+        /// Tạo khoản chi quảng cáo của một tháng: ngày cuối tháng, loại "Quảng cáo", ghi đúng số và loại tiền sẽ lưu.
+        /// </summary>
         private LedgerEntry ToEntry(EtsyAdsMonthDto month, long? categoryId)
         {
             var label = $"{month.Month[5..]}/{month.Month[..4]}";

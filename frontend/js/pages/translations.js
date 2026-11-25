@@ -1,11 +1,12 @@
 // Trang Bản dịch (#/translations): admin nhập tiếng Đức cho các chữ của web.
 // Danh sách chữ do web tự gom khi hiển thị (i18n.js gửi lên /translations/discover). Báo cáo PDF hiện chưa dịch (luôn tiếng Việt).
+// Chữ gốc lưu dạng "Trang {0} / {1}". Trên trang này {0}, {1}… hiện thành ký hiệu tô màu [1], [2]… (chỗ web tự điền số);
+// admin gõ bản dịch kèm đúng các ký hiệu đó ("Seite [1] / [2]"), lúc lưu đổi ngược về {0}, {1}.
+/** Số dòng mỗi trang, và các chế độ xem (chưa dịch, đã dịch, bỏ qua, tất cả). */
 const TR_PAGE_SIZE = 20;
 const TR_VIEWS = [["todo", "Chưa dịch"], ["done", "Đã dịch"], ["ignored", "Bỏ qua"], ["all", "Tất cả"]];
 
 // ---- Chỗ điền số liệu
-// Chữ gốc lưu dạng "Trang {0} / {1}". Trên trang này {0}, {1}… hiện thành ký hiệu tô màu [1], [2]… (chỗ web tự điền số);
-// admin gõ bản dịch kèm đúng các ký hiệu đó ("Seite [1] / [2]"), lúc lưu đổi ngược về {0}, {1}.
 
 /** Ký hiệu cho từng chỗ {0}, {1}… của `source`: ["[1]", "[2]"…] (mảng rỗng nếu không có chỗ nào). */
 function trExamples(source) {
@@ -55,15 +56,20 @@ function trDataKeys(records, titles = []) {
 /** Các chữ chưa dịch thuộc `keys` (đã dịch / bỏ qua thì để nguyên: admin đã chủ động xử lý). */
 const trDataRows = (rows, keys) => rows.filter((x) => !x.de && !x.ignored && keys.has(i18nNormalize(x.source)));
 
+/**
+ * Trang Bản dịch. rows = các dòng đã lưu [{ source, de, ignored }] (null = đang tải); draft = source → { de, ignored }
+ * đang sửa; error, q (tìm kiếm), view (chế độ xem), page, saving.
+ */
 const TranslationsPage = {
-  rows: null, // [{ source, de, ignored }] đã lưu; null = đang tải
-  draft: {}, // source → { de, ignored } đang sửa
+  rows: null,
+  draft: {},
   error: "",
   q: "",
   view: "todo",
   page: 1,
   saving: false,
 
+  /** Trạng thái ban đầu và tải từ điển. */
   init() {
     this.rows = null;
     this.draft = {};
@@ -72,8 +78,10 @@ const TranslationsPage = {
     this.load();
   },
 
+  /** Không có gì cần dọn khi rời trang. */
   destroy() {},
 
+  /** Tải từ điển (bỏ trước các dòng là dữ liệu đã lỡ gom), lỗi thì hiện câu báo; rồi vẽ lại. */
   async load() {
     try {
       this.setRows(await this.withoutData(await api("/translations")));
@@ -83,10 +91,12 @@ const TranslationsPage = {
     if (current.page === this && this.root) this.render(this.root);
   },
 
-  /** Xóa khỏi từ điển các chữ là tên sản phẩm / dữ liệu đã lỡ gom; trả về danh sách còn lại. */
+  /**
+   * Xóa khỏi từ điển các chữ là tên sản phẩm / dữ liệu đã lỡ gom; trả về danh sách còn lại. Chờ dữ liệu khoản tải xong,
+   * lấy thêm tên sản phẩm Etsy (chưa kết nối Etsy thì bỏ qua).
+   */
   async withoutData(rows) {
     if (store.loading) await new Promise((done) => onStoreChange(() => done()));
-    // Tên sản phẩm Etsy (trang Sản phẩm & Quảng cáo); chưa kết nối Etsy thì bỏ qua.
     const titles = await etsyListings().then((list) => list.map((l) => l.title), () => []);
     const junk = trDataRows(rows, trDataKeys([...store.incomes, ...store.expenses], titles));
     if (!junk.length) return rows;
@@ -100,6 +110,7 @@ const TranslationsPage = {
     return rows.filter((x) => !gone.has(x.source));
   },
 
+  /** Nhận danh sách mới: tạo bản nháp, cập nhật từ điển đang dùng và dịch lại trang. */
   setRows(rows) {
     this.rows = rows;
     this.draft = Object.fromEntries(rows.map((x) => [x.source, { de: x.de || "", ignored: x.ignored }]));
@@ -107,6 +118,7 @@ const TranslationsPage = {
     i18nApply(document.body);
   },
 
+  /** Các dòng có bản nháp khác với bản đã lưu. */
   changed() {
     return (this.rows || []).filter((x) => {
       const d = this.draft[x.source];
@@ -114,11 +126,13 @@ const TranslationsPage = {
     });
   },
 
+  /** Số chữ đã dịch / tổng số chữ cần dịch / số chữ bỏ qua. */
   stats() {
     const live = Object.values(this.draft).filter((d) => !d.ignored);
     return { done: live.filter((d) => d.de.trim()).length, total: live.length, ignored: Object.keys(this.draft).length - live.length };
   },
 
+  /** Các dòng theo chế độ xem và ô tìm kiếm. */
   filtered() {
     const q = this.q.trim().toLowerCase();
     return (this.rows || []).filter((x) => {
@@ -130,6 +144,10 @@ const TranslationsPage = {
     });
   },
 
+  /**
+   * HTML danh sách dòng của trang hiện tại kèm phân trang. Bấm "Bỏ qua" làm danh sách ngắn lại nên trang đang xem có
+   * thể không còn: lùi về trang cuối.
+   */
   rowsHtml() {
     const list = this.filtered();
     if (!list.length) {
@@ -137,7 +155,6 @@ const TranslationsPage = {
         <p>${this.view === "todo" && !this.q ? "Đã dịch hết các chữ đã gom. Mở thêm các trang của web để gom chữ mới." : "Thử từ khóa hoặc mục lọc khác."}</p></div>`;
     }
     const pages = Math.max(1, Math.ceil(list.length / TR_PAGE_SIZE));
-    // Bấm "Bỏ qua" làm danh sách ngắn lại: trang đang xem có thể không còn, lùi về trang cuối.
     this.page = Math.min(Math.max(1, this.page), pages);
     const p = this.page;
     const shown = list.slice((p - 1) * TR_PAGE_SIZE, p * TR_PAGE_SIZE);
@@ -170,17 +187,23 @@ const TranslationsPage = {
       </div>`;
   },
 
+  /** Dòng trạng thái: đã dịch bao nhiêu, bỏ qua bao nhiêu, còn bao nhiêu chữ chưa lưu. */
   statusHtml() {
     const s = this.stats();
     const n = this.changed().length;
     return `<span class="muted">Đã dịch <b>${s.done}/${s.total}</b> chữ${s.ignored ? ` · bỏ qua ${s.ignored}` : ""}${n ? ` · <b class="tr-unsaved">${n} chữ chưa lưu</b>` : ""}</span>`;
   },
 
+  /** Vẽ lại danh sách và dòng trạng thái (không vẽ lại cả trang). */
   refreshList() {
     this.root.querySelector('[data-slot="tr-rows"]').innerHTML = this.rowsHtml();
     this.root.querySelector('[data-slot="tr-status"]').innerHTML = this.statusHtml();
   },
 
+  /**
+   * Vẽ trang và gắn sự kiện: đổi chế độ xem, tìm kiếm, phân trang, đánh dấu bỏ qua, lưu. Gõ bản dịch thì ghi vào bản
+   * nháp (dạng lưu có {0}, {1}…) theo từng phím; không vẽ lại danh sách để giữ con trỏ.
+   */
   render(root) {
     this.root = root;
     if (!this.rows) {
@@ -236,7 +259,6 @@ const TranslationsPage = {
           return;
         }
         if (t.dataset.src === undefined) return;
-        // Ghi vào bản nháp (dạng lưu có {0}, {1}…) theo từng phím gõ; không vẽ lại danh sách để giữ con trỏ.
         this.draft[t.dataset.src].de = trParse(t.value, trExamples(t.dataset.src));
         t.closest(".tr-row").classList.toggle("is-missing", !t.value.trim());
         root.querySelector('[data-slot="tr-status"]').innerHTML = this.statusHtml();
@@ -244,6 +266,7 @@ const TranslationsPage = {
     });
   },
 
+  /** Lưu các dòng đã đổi; bản dịch thiếu ký hiệu chỗ điền số thì báo và không lưu. */
   async save() {
     const items = this.changed().map((x) => ({ source: x.source, de: this.draft[x.source].de, ignored: this.draft[x.source].ignored }));
     if (!items.length) { toast("Không có thay đổi để lưu."); return; }

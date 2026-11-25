@@ -1,5 +1,10 @@
+// Một đơn Etsy đã đổi sang dạng khoản thu (để xem trước và nhập).
 namespace Fin.Model.Dto.Finance.Responses
 {
+    /// <summary>
+    /// Đơn Etsy: mã đơn, ngày, tên, số lượng, loại tiền và các số tiền theo đúng loại tiền Etsy trả về, khu vực bán,
+    /// ghi chú, và đã nhập vào Khoản thu chưa.
+    /// </summary>
     public sealed class EtsyOrderDto
     {
         public string ReceiptId { get; set; } = string.Empty;

@@ -1,3 +1,4 @@
+// Handler xử lý: xóa tỷ giá tự nhập của một ngày (ngày sai dạng hoặc chưa có tỷ giá thì báo lỗi); ngày đó quay về dùng tỷ giá tháng.
 using System.Globalization;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.ErrorCodes;
@@ -7,15 +8,22 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.ExchangeRates.Commands.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: xóa tỷ giá tự nhập của một ngày (ngày sai dạng hoặc chưa có tỷ giá thì báo lỗi); ngày đó quay về dùng tỷ giá tháng.
+    /// </summary>
     public sealed class DeleteDailyRateHandler : IRequestHandler<DeleteDailyRateCommand, Response<bool>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public DeleteDailyRateHandler(IFinanceUnitOfWork unitOfWork)
         {
             _unitOfWork = unitOfWork;
         }
 
+        /// <summary>
+        /// Xóa tỷ giá tự nhập của một ngày (ngày sai dạng hoặc chưa có tỷ giá thì báo lỗi); ngày đó quay về dùng tỷ giá tháng.
+        /// </summary>
         public async Task<Response<bool>> Handle(DeleteDailyRateCommand request, CancellationToken cancellationToken)
         {
             if (!DateOnly.TryParseExact(request.Date, FinanceConstants.IsoDateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))

@@ -1,3 +1,4 @@
+// Nhập đơn Etsy thành khoản thu (bỏ đơn đã có, ghi lịch sử).
 using System.Globalization;
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
@@ -8,17 +9,24 @@ using Fin.Service.Finance.Constants;
 
 namespace Fin.Service.Finance.Services
 {
+    /// <summary>Nhập đơn Etsy (đã đổi sang EtsyOrderDto) thành khoản thu; dùng cho nhập tay và đồng bộ tự động.</summary>
     public sealed class EtsyOrderImporter
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly AuditTrail _auditTrail;
 
+        /// <summary>Nhận unit of work và lịch sử.</summary>
         public EtsyOrderImporter(IFinanceUnitOfWork unitOfWork, AuditTrail auditTrail)
         {
             _unitOfWork = unitOfWork;
             _auditTrail = auditTrail;
         }
 
+        /// <summary>
+        /// Luồng: bỏ đơn đã có khoản (kể cả trong thùng rác), đơn trùng và đơn thiếu dữ liệu → tạo khoản thu và ghi lịch sử
+        /// trong một transaction. Đơn Etsy là dữ liệu gốc (chỉ đọc, không bao giờ trùng) nên được nhập cả vào kỳ đã khóa sổ:
+        /// đó là cách bổ sung đơn của tháng / quý đã qua. Trả về số đơn đã nhập và số đơn bỏ qua.
+        /// </summary>
         public async Task<EtsyImportResponse> ImportAsync(IReadOnlyCollection<EtsyOrderDto> orders, string auditNote, CancellationToken cancellationToken)
         {
             if (orders.Count == 0)
@@ -37,8 +45,6 @@ namespace Fin.Service.Finance.Services
                 return new EtsyImportResponse(0, orders.Count);
             }
 
-            // Etsy orders are source data (read-only, never duplicated), so they are imported even into a locked
-            // period: that is how the orders of a past month or quarter get filled in.
             await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
                 var entries = fresh.Select(ToEntry).ToList();
@@ -55,6 +61,7 @@ namespace Fin.Service.Finance.Services
             return new EtsyImportResponse(fresh.Count, orders.Count - fresh.Count);
         }
 
+        /// <summary>Đơn dùng được: ngày đúng dạng, có tên, số tiền không âm.</summary>
         private static bool IsUsable(EtsyOrderDto order) =>
             DateOnly.TryParseExact(order.Date, FinanceConstants.IsoDateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
             && !string.IsNullOrWhiteSpace(order.Description)

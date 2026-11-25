@@ -1,5 +1,9 @@
+// Điều kiện tìm lịch sử chỉnh sửa gửi lên từ trang Lịch sử.
 namespace Fin.Model.Dto.Finance.Requests
 {
+    /// <summary>
+    /// Bộ lọc lịch sử: trang, cỡ trang, loại đối tượng, thao tác, id đối tượng, chữ tìm kiếm, khoảng ngày (yyyy-MM-dd).
+    /// </summary>
     public sealed class AuditLogSearchRequest
     {
         public int Page { get; set; } = 1;

@@ -1,3 +1,4 @@
+// Nhận diện database do backend cũ tạo (không có lịch sử EF) và đưa về đúng mốc migration đầu tiên.
 using Fin.Infrastructure.Finance.Contexts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -6,9 +7,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Fin.Infrastructure.Finance.Seed
 {
+    /// <summary>Chuyển database của backend cũ sang quản lý bằng EF migration mà không tạo lại bảng.</summary>
     public sealed class LegacyDatabaseBaseline
     {
-        // The legacy backend created these on start-up; an older copy may still miss some of them.
+        /// <summary>
+        /// Các bảng / cột backend cũ tự tạo khi khởi động; bản sao cũ hơn có thể còn thiếu, nên tạo bù nếu chưa có.
+        /// </summary>
         private static readonly string[] LegacyEnsureStatements =
         [
             """
@@ -60,12 +64,18 @@ namespace Fin.Infrastructure.Finance.Seed
         private readonly FinanceContext _context;
         private readonly ILogger<LegacyDatabaseBaseline> _logger;
 
+        /// <summary>Nhận DbContext và logger.</summary>
         public LegacyDatabaseBaseline(FinanceContext context, ILogger<LegacyDatabaseBaseline> logger)
         {
             _context = context;
             _logger = logger;
         }
 
+        /// <summary>
+        /// Chỉ làm khi đã có bảng ledger_entries mà chưa có lịch sử migration nào (database do backend cũ tạo bằng SQL).
+        /// Luồng: chạy các câu tạo bù bảng / cột để khớp đúng migration đầu tiên → tạo bảng lịch sử EF → ghi migration đầu
+        /// tiên là đã chạy, để EF chỉ chạy các migration sau nó. Trả về true nếu đã làm.
+        /// </summary>
         public async Task<bool> ApplyAsync(CancellationToken cancellationToken)
         {
             var initialMigration = _context.Database.GetMigrations().FirstOrDefault();
@@ -80,8 +90,6 @@ namespace Fin.Infrastructure.Finance.Seed
                 return false;
             }
 
-            // The tables were created by the legacy backend (raw SQL, no EF history). Bring them to the exact shape of the
-            // initial migration, then record that migration as applied so EF only runs the migrations that come after it.
             foreach (var statement in LegacyEnsureStatements)
             {
                 await _context.Database.ExecuteSqlRawAsync(statement, cancellationToken);
@@ -98,6 +106,7 @@ namespace Fin.Infrastructure.Finance.Seed
             return true;
         }
 
+        /// <summary>Database hiện tại có bảng tên `table` không.</summary>
         private async Task<bool> TableExistsAsync(string table, CancellationToken cancellationToken)
         {
             var count = await _context.Database

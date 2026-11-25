@@ -80,6 +80,7 @@ function periodName(iso) {
 function lockMessage(iso) {
   return `${periodName(iso)} đã khóa sổ (hạn chỉnh sửa: ${dmy(lastEditableDay(iso))}).`;
 }
+/** Các hàm được gọi khi dữ liệu / loại tiền thay đổi (đăng ký qua onStoreChange). */
 const storeListeners = [];
 
 /** Đăng ký hàm được gọi mỗi khi dữ liệu / tiền tệ thay đổi. */

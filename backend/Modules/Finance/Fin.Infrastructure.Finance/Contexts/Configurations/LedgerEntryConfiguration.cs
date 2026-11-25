@@ -1,3 +1,4 @@
+// Cấu hình ánh xạ entity LedgerEntry với bảng ledger_entries trong database.
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Contexts.Converters;
 using Microsoft.EntityFrameworkCore;
@@ -5,8 +6,14 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Fin.Infrastructure.Finance.Contexts.Configurations
 {
+    /// <summary>Ánh xạ LedgerEntry ↔ bảng ledger_entries.</summary>
     public sealed class LedgerEntryConfiguration : IEntityTypeConfiguration<LedgerEntry>
     {
+        /// <summary>
+        /// Bảng ledger_entries: tên cột, độ chính xác số tiền, cột details kiểu JSON (đổi qua LedgerDetailsConverter), các
+        /// thuộc tính tính toán không lưu, chỉ mục theo (loại, ngày) và theo khoản thu gắn kèm, khóa ngoại tới danh mục
+        /// (không cho xóa danh mục đang dùng).
+        /// </summary>
         public void Configure(EntityTypeBuilder<LedgerEntry> builder)
         {
             builder.ToTable("ledger_entries");

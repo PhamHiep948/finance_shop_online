@@ -1,3 +1,4 @@
+// Đăng ký mọi dịch vụ hạ tầng của module tài chính vào DI.
 using Fin.Infrastructure.Finance.Contexts;
 using Fin.Infrastructure.Finance.External;
 using Fin.Infrastructure.Finance.Interfaces;
@@ -13,8 +14,14 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Fin.Infrastructure.Finance
 {
+    /// <summary>Đăng ký hạ tầng: cấu hình, database, repository, lưu file, Etsy, tỷ giá ECB.</summary>
     public static class ServiceRegistration
     {
+        /// <summary>
+        /// Luồng: nạp cấu hình (Etsy, khóa sổ, nơi lưu file) → đồng hồ hệ thống, HttpClient → DbContext MySQL (thiếu chuỗi kết
+        /// nối thì báo lỗi ngay) → các repository và unit of work → dịch vụ lưu file chứng từ, trạng thái đồng bộ, Etsy
+        /// client, nguồn tỷ giá ECB → công cụ chuẩn bị database và tạo dữ liệu mặc định.
+        /// </summary>
         public static IServiceCollection AddFinanceInfrastructure(this IServiceCollection services, IConfiguration configuration)
         {
             services.Configure<EtsyOptions>(configuration.GetSection(EtsyOptions.SectionName));

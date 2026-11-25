@@ -1,3 +1,4 @@
+// Handler xử lý: tìm lịch sử chỉnh sửa theo trang.
 using System.Text.Json;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.Wrappers;
@@ -7,17 +8,23 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.AuditLogs.Queries.Handlers
 {
+    /// <summary>Handler MediatR: tìm lịch sử chỉnh sửa theo trang.</summary>
     public sealed class GetAuditLogsHandler : IRequestHandler<GetAuditLogsQuery, Response<PagedResult<AuditLogResponse>>>
     {
         private const int DefaultPageSize = 30;
 
         private readonly IFinanceUnitOfWork _unitOfWork;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public GetAuditLogsHandler(IFinanceUnitOfWork unitOfWork)
         {
             _unitOfWork = unitOfWork;
         }
 
+        /// <summary>
+        /// Tìm lịch sử chỉnh sửa theo trang.
+        /// Chuẩn hóa trang (≥ 1) và cỡ trang (mặc định 30, tối đa 100) → tìm → đổi cột changes từ chuỗi JSON thành JSON.
+        /// </summary>
         public async Task<Response<PagedResult<AuditLogResponse>>> Handle(GetAuditLogsQuery request, CancellationToken cancellationToken)
         {
             var search = request.Search;
@@ -39,6 +46,7 @@ namespace Fin.Service.Finance.UseCases.AuditLogs.Queries.Handlers
             return Response<PagedResult<AuditLogResponse>>.Ok(new PagedResult<AuditLogResponse>(items, search.Page, search.PageSize, total));
         }
 
+        /// <summary>Đọc chuỗi JSON các trường đã đổi; rỗng hoặc JSON lỗi thì null.</summary>
         private static JsonElement? ParseChanges(string? json)
         {
             if (string.IsNullOrWhiteSpace(json))

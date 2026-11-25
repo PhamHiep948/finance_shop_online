@@ -1,14 +1,21 @@
-// Dữ liệu tĩnh, định dạng số/tiền/ngày và các hàm tính toán dùng chung.
-// Tỷ giá USD → EUR; giá trị tạm, được thay bằng tỷ giá ECB mới nhất khi tải trang (loadFx trong store.js).
+// Dữ liệu tĩnh, định dạng số / tiền / ngày và các hàm tính toán dùng chung cho mọi trang.
+/**
+ * Tỷ giá USD → EUR tạm và ngày của nó; được thay bằng tỷ giá ECB mới nhất khi tải trang (loadFx trong store.js).
+ */
 let FX_USD_TO_EUR = 0.92;
 let FX_DATE = "";
-// Tỷ giá tự nhập theo tháng: { "yyyy-MM": số USD của 1 EUR } (trang Tỷ giá). Tháng chưa nhập dùng FX_USD_TO_EUR.
+/** Tỷ giá tự nhập theo tháng: { "yyyy-MM": số USD của 1 EUR } (trang Tỷ giá). */
 let FX_MONTHLY = {};
-// Tỷ giá tự nhập cho riêng một ngày: { "yyyy-MM-dd": số USD của 1 EUR }; ngày có số này không dùng tỷ giá tháng.
+/**
+ * Tỷ giá tự nhập cho riêng một ngày: { "yyyy-MM-dd": số USD của 1 EUR }; ngày có số này không dùng tỷ giá tháng.
+ */
 let FX_DAILY = {};
-// Phạm vi khoản chi (sửa được), nhóm loại cho báo cáo: tải từ backend trong reload().
+/** Phạm vi khoản chi (sửa được) và nhóm loại cho báo cáo: tải từ backend trong reload(). */
 const SCOPES = [];
 const CATEGORY_GROUPS = [];
+/**
+ * Nhóm sản phẩm (loại thu) và loại chi: giá trị mặc định, được thay bằng dữ liệu backend trong reload().
+ */
 const INCOME_CATEGORIES = [{ id: 1, name: "Bán hàng" }, { id: 2, name: "Thu khác" }];
 const EXPENSE_CATEGORIES = [
   { id: 3, name: "Nguyên vật liệu" }, { id: 4, name: "Bao bì / đóng gói" },
@@ -18,6 +25,7 @@ const EXPENSE_CATEGORIES = [
   { id: 11, name: "Công cụ / thiết bị" }, { id: 12, name: "Chi khác" },
 ];
 
+/** Màu dùng cho biểu đồ: thu, chi và bảng màu cho các phần. */
 const CHART_INCOME = "#0071e3";
 const CHART_EXPENSE = "#b3261e";
 const CHART_PALETTE = ["#0071e3", "#b3261e", "#1d7a4c", "#9a6700", "#0058b8", "#2b93f0"];
@@ -27,6 +35,7 @@ function esc(v) {
   return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
+/** Các cột của bảng khoản thu: mã, nhãn, có hiện mặc định không (def), có bắt buộc hiện không (lock). */
 const INCOME_COLS = [
   { id: "order", label: "Mã đơn", def: true },
   { id: "product", label: "Sản phẩm", def: true, lock: true },
@@ -49,6 +58,7 @@ const INCOME_COLS = [
   { id: "profit", label: "Lợi nhuận", def: true },
   { id: "source", label: "Nguồn", def: true },
 ];
+/** Các cột của bảng khoản chi. */
 const EXPENSE_COLS = [
   { id: "product", label: "Nội dung", def: true, lock: true },
   { id: "payee", label: "Bên nhận", def: true },
@@ -62,12 +72,17 @@ const EXPENSE_COLS = [
   { id: "source", label: "Nguồn", def: true },
 ];
 
+/** Danh sách cột của bảng khoản thu hoặc khoản chi. */
 function colDefs(kind) {
   return kind === "expense" ? EXPENSE_COLS : INCOME_COLS;
 }
+/** Cột nào hiện mặc định: { mã cột: true / false }. */
 function defaultColMap(kind) {
   return Object.fromEntries(colDefs(kind).map((c) => [c.id, Boolean(c.def)]));
 }
+/**
+ * Cột nào đang hiện (đọc lựa chọn đã lưu trong localStorage; cột bắt buộc luôn hiện; lỗi thì dùng mặc định).
+ */
 function loadCols(kind) {
   const base = defaultColMap(kind);
   try {
@@ -78,10 +93,11 @@ function loadCols(kind) {
       else if (saved[c.id] != null) base[c.id] = Boolean(saved[c.id]);
     });
   } catch {
-    /* ignore */
+    /* bỏ qua */
   }
   return base;
 }
+/** Thứ tự cột đã lưu; cột mới chưa có trong thứ tự đã lưu được thêm vào cuối. */
 function loadColOrder(kind) {
   const ids = colDefs(kind).map((c) => c.id);
   try {
@@ -92,6 +108,7 @@ function loadColOrder(kind) {
     return ids;
   }
 }
+/** Lưu lựa chọn cột hiện và thứ tự cột vào localStorage. */
 function saveCols(kind, map, order) {
   localStorage.setItem("fm_cols_v3_" + kind, JSON.stringify(map));
   if (Array.isArray(order)) localStorage.setItem("fm_col_order_v3_" + kind, JSON.stringify(order));
@@ -105,9 +122,11 @@ function round2(n) {
   const v = Number(n) || 0;
   return (Math.sign(v) * Math.round(Number((Math.abs(v) * 100).toPrecision(12)))) / 100;
 }
+/** Số sau thuế = số trước thuế × (1 + % thuế), làm tròn 2 chữ số. */
 function afterTax(amount, pct) {
   return round2((Number(amount) || 0) * (1 + (Number(pct) || 0) / 100));
 }
+/** Chú thích hiện khi di chuột vào số tiền tự tính. */
 const AUTO_MONEY_TITLE = "Tự tính (không có số từ Etsy / chưa nhập): đơn giá × số lượng, thành tiền + giảm giá";
 /**
  * Giá bán (tổng giá sản phẩm, chưa trừ giảm giá) của khoản thu: `{ value, auto }`, không đủ dữ liệu thì null.
@@ -138,8 +157,10 @@ function subtotalOf(r) {
   const saved = Number(r.subtotal);
   return saved || null;
 }
+/**
+ * Số sau thuế của khoản: dùng số đã lưu (đơn Etsy trong EU: tiền nhận về đã là tiền sau thuế), không có thì tự tính.
+ */
 function afterTaxOf(r) {
-  // Dùng số sau thuế đã lưu (đơn Etsy trong EU: tiền nhận về đã là tiền sau thuế), không có thì tự tính.
   const saved = Number(r.amountAfterTax);
   return r.amountAfterTax != null && Number.isFinite(saved) ? saved : afterTax(r.amount, r.taxPercent);
 }
@@ -171,16 +192,21 @@ function toDisplay(n, ccy, iso) {
   const v = Number(n) || 0;
   return ccy === "EUR" ? round2(v / eurToUsdOn(iso)) : v;
 }
+/**
+ * Số gõ theo loại tiền đang xem `ccy` → USD (làm tròn 2 chữ số) theo tỷ giá ngày `iso`; ô trống / sai thì null.
+ */
 function fromDisplay(n, ccy, iso) {
   if (n === "" || n == null) return null;
   const v = Number(n);
   if (!Number.isFinite(v)) return null;
   return ccy === "EUR" ? round2(v * eurToUsdOn(iso)) : round2(v);
 }
+/** Như fromDisplay nhưng ô trống / sai thì trả `fallback`. */
 function fromDisplayNum(n, ccy, fallback = 0, iso) {
   const v = fromDisplay(n, ccy, iso);
   return v == null ? fallback : v;
 }
+/** Số USD hiện theo loại tiền đang xem `ccy` (quy theo tỷ giá ngày `iso`), đã định dạng $ / €. */
 function money(n, ccy, iso) {
   return fmtCcy(toDisplay(n, ccy, iso), ccy);
 }
@@ -189,12 +215,17 @@ function fmtCcy(v, ccy) {
   if (ccy === "EUR") return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(Number(v) || 0);
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(v) || 0);
 }
+/** Định dạng số tiền USD ($1,234.56). */
 function usd(n) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(n) || 0);
 }
+/** Nhãn phần trăm, ví dụ "19%". */
 const pctLabel = (n) => `${Number(n) || 0}%`;
+/** Ngày yyyy-MM-dd → dd/MM/yyyy. */
 const dmy = (iso) => (iso || "").split("-").reverse().join("/");
+/** Tên hiển thị của nguồn khoản: Etsy, Excel, Từ khoản thu, Nhập tay. */
 const sourceLabel = (v) => (v === "ETSY" ? "Etsy" : v === "EXCEL_IMPORT" ? "Excel" : v === "LINKED" ? "Từ khoản thu" : "Nhập tay");
+/** Câu báo khi cố sửa trường bị khóa của đơn Etsy. */
 const ETSY_READONLY = "Đơn nhập từ Etsy chỉ sửa được số tiền, loại tiền và nhóm sản phẩm (nhấp đúp vào ô trong panel chi tiết).";
 /** Khoản chi phí quảng cáo Etsy của một tháng (mã ADS-yyyy-MM): nhập từ Etsy nhưng sửa được số tiền. */
 const isEtsyAds = (r) => r?.source === "ETSY" && String(r.orderCode || "").startsWith("ADS-");
@@ -208,6 +239,7 @@ function orderCodeHtml(code, isEtsy) {
   return `<a class="cell-code etsy-order-link" href="${url}" target="_blank" rel="noopener" data-action="open-link"
     title="Mở đơn này trong Shop Manager của Etsy">${esc(code)}${icon("external-link", 11)}</a>`;
 }
+/** Tên khu vực bán: Trong EU / Ngoài EU. */
 const saleRegionLabel = (v) => (v === "IN_EU" ? "Trong EU" : v === "OUTSIDE_EU" ? "Ngoài EU" : "—");
 /** Tên phạm vi khoản chi; `v` là id phạm vi (dạng chuỗi). Dữ liệu cũ có thể còn mã DOMESTIC / INTERNATIONAL. */
 const originScopeLabel = (v) =>
@@ -231,25 +263,32 @@ function profitOf(income, expenses) {
 }
 /** Tên chi phí gắn với đơn: trong EU là tiền ship, ngoài EU là tiền xưởng. */
 const costKindLabel = (income) => (income?.saleRegion === "IN_EU" ? "Tiền ship" : "Tiền xưởng");
+/** Nhãn của khoản thu chưa chọn nhóm sản phẩm. */
 const NO_GROUP = "Chưa phân nhóm";
+/** Tên danh mục theo id trong danh sách; không có thì gạch ngang. */
 function catName(list, id) {
   return list.find((c) => c.id === id)?.name || "—";
 }
+/** Class màu (8 màu xoay vòng) cho nhãn danh mục theo id. */
 function catTone(id) {
   return `cat-tone-${Math.abs((Number(id) || 0) - 1) % 8}`;
 }
+/** Tháng yyyy-MM của ngày yyyy-MM-dd. */
 function monthKey(iso) {
   return (iso || "").slice(0, 7);
 }
+/** Ngày cuối của tháng yyyy-MM, dạng yyyy-MM-dd. */
 function lastDayOfMonth(ym) {
   const [y, m] = String(ym).split("-").map(Number);
   const d = new Date(y, m, 0).getDate();
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
+/** Nhãn ngắn của tháng: "T9". */
 function monthLabel(key) {
   const m = Number(key.slice(5));
   return Number.isFinite(m) ? `T${m}` : key;
 }
+/** Gộp thu / chi (trước thuế, USD) theo tháng, sắp tháng tăng dần, để vẽ biểu đồ. */
 function monthlyFrom(inc, exp) {
   const map = {};
   inc.forEach((x) => {
@@ -266,6 +305,7 @@ function monthlyFrom(inc, exp) {
   });
   return Object.values(map).sort((a, b) => a.key.localeCompare(b.key));
 }
+/** Gộp số tiền theo danh mục, kèm % trên tổng (khoản thu chưa có nhóm gộp vào "Chưa phân nhóm"). */
 function groupByCat(list, cats) {
   const map = {};
   list.forEach((e) => {
@@ -279,21 +319,27 @@ function groupByCat(list, cats) {
     pct: Number(((amount / total) * 100).toFixed(1)),
   }));
 }
+/** Tổng số tiền trước thuế của danh sách khoản. */
 function sum(list) {
   return list.reduce((a, x) => a + Number(x.amount), 0);
 }
+/** Ngày có nằm trong khoảng from..to không (để trống đầu nào thì không giới hạn đầu đó). */
 function inRange(date, from, to) {
   if (from && date < from) return false;
   if (to && date > to) return false;
   return true;
 }
+/**
+ * Trạng thái hiển thị của khoản: chờ xử lý, bản nháp; chưa lưu trạng thái riêng thì khoản đã ghi vào sổ là đã hoàn
+ * thành.
+ */
 function recStatus(id, kind, rec) {
   const code = rec?.recordStatus;
   if (code === "PENDING") return { k: "pending", t: "Chờ xử lý" };
   if (code === "DRAFT") return { k: "draft", t: "Bản nháp" };
-  // Chưa lưu trạng thái riêng: khoản đã ghi vào sổ là đã hoàn thành.
   return { k: "done", t: kind === "expense" ? "Hoàn tất" : "Hoàn thành" };
 }
+/** Tên kênh bán. */
 function salesChannelLabel(v) {
   const map = {
     ETSY_STORE: "Etsy Store",
@@ -304,6 +350,7 @@ function salesChannelLabel(v) {
   };
   return map[v] || "—";
 }
+/** Tên phương thức thanh toán. */
 function paymentMethodLabel(v) {
   const map = {
     CREDIT_CARD: "Thẻ tín dụng",
@@ -313,6 +360,7 @@ function paymentMethodLabel(v) {
   };
   return map[v] || "—";
 }
+/** Giá trị số cho ô nhập: 0 giữ nguyên, trống / null thành chuỗi rỗng. */
 function valNum(v) {
   return v === 0 || v ? v : "";
 }
@@ -326,6 +374,7 @@ function optionsHtml(items, selected) {
     .map(([v, label]) => `<option value="${esc(v)}"${String(v) === String(selected ?? "") ? " selected" : ""}>${esc(label)}</option>`)
     .join("");
 }
+/** Lựa chọn loại tiền cho các ô chọn. */
 const CCY_OPTIONS = [["USD", "USD ($)"], ["EUR", "EUR (€)"]];
 
 /**

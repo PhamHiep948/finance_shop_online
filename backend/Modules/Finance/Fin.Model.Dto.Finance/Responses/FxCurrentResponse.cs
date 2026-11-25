@@ -1,5 +1,7 @@
+// Tỷ giá đang dùng hôm nay.
 namespace Fin.Model.Dto.Finance.Responses
 {
+    /// <summary>Tỷ giá EUR ↔ USD, ngày của tỷ giá, lấy tự động từ ECB (Auto) hay người dùng tự nhập (Manual).</summary>
     public sealed class FxCurrentResponse
     {
         public decimal EurToUsd { get; set; }

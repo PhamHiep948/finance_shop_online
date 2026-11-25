@@ -1,5 +1,10 @@
+// Phần chi tiết của khoản thu / chi, lưu chung một cột JSON (details) trong database.
 namespace Fin.Domain.Finance.Entities
 {
+    /// <summary>
+    /// Chi tiết thêm của khoản: mã tham chiếu, đơn giá, giá bán, giảm giá, thành tiền, ship, thuế, ghi chú,
+    /// ID hóa đơn, và số Etsy đã ghi nhớ (chỉ với phí quảng cáo Etsy).
+    /// </summary>
     public sealed class LedgerDetails
     {
         public string? ReferenceCode { get; set; }

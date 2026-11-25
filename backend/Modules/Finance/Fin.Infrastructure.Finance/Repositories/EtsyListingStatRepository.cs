@@ -1,3 +1,4 @@
+// Truy vấn bảng lượt xem / yêu thích sản phẩm Etsy theo ngày bằng EF Core.
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Contexts;
 using Fin.Infrastructure.Finance.Interfaces;
@@ -5,20 +6,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Fin.Infrastructure.Finance.Repositories
 {
+    /// <summary>Cài đặt IEtsyListingStatRepository trên bảng etsy_listing_daily.</summary>
     public sealed class EtsyListingStatRepository : IEtsyListingStatRepository
     {
         private readonly FinanceContext _dbContext;
 
+        /// <summary>Nhận DbContext dùng chung của request.</summary>
         public EtsyListingStatRepository(FinanceContext dbContext)
         {
             _dbContext = dbContext;
         }
 
+        /// <summary>Ngày nhỏ nhất có ghi số; bảng trống thì null.</summary>
         public async Task<DateOnly?> GetFirstDateAsync(CancellationToken cancellationToken)
         {
             return await _dbContext.EtsyListingDailyStats.MinAsync(x => (DateOnly?)x.Date, cancellationToken);
         }
 
+        /// <summary>Với mỗi sản phẩm: tìm ngày gần nhất ≤ `onOrBefore` rồi lấy dòng của ngày đó.</summary>
         public async Task<List<EtsyListingDailyStat>> GetLatestAsync(DateOnly onOrBefore, CancellationToken cancellationToken)
         {
             var latest = _dbContext.EtsyListingDailyStats
@@ -30,11 +35,13 @@ namespace Fin.Infrastructure.Finance.Repositories
                 .ToListAsync(cancellationToken);
         }
 
+        /// <summary>Các dòng của đúng một ngày (được theo dõi để cập nhật số trong ngày).</summary>
         public async Task<List<EtsyListingDailyStat>> GetByDateAsync(DateOnly date, CancellationToken cancellationToken)
         {
             return await _dbContext.EtsyListingDailyStats.Where(x => x.Date == date).ToListAsync(cancellationToken);
         }
 
+        /// <summary>Đánh dấu thêm mới (lưu khi commit).</summary>
         public void Add(EtsyListingDailyStat stat) => _dbContext.EtsyListingDailyStats.Add(stat);
     }
 }

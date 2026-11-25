@@ -1,16 +1,17 @@
+// Điểm khởi động API: nạp cấu hình, đăng ký dịch vụ, gắn middleware (bắt lỗi, frontend, CORS, Swagger) và chạy.
 using Fin.Presentation.Finance.Extensions;
 using Fin.Presentation.Shared.Extensions;
 using Fin.Presentation.Shared.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Etsy keys live in a separate, git-ignored file; editing it takes effect without restarting the API.
+// Key Etsy nằm trong file riêng (không đưa lên git); sửa file là có hiệu lực, không cần khởi động lại API.
 builder.Configuration.AddJsonFile("etsy.settings.json", optional: true, reloadOnChange: true);
 
 var cfg = builder.Configuration;
 var services = builder.Services;
 
-// Browsers send Origin without a trailing slash, so a configured "http://host:5500/" would never match.
+// Trình duyệt gửi Origin không có dấu "/" cuối, nên bỏ "/" cuối trong cấu hình để "http://host:5500/" vẫn khớp.
 var origins = (cfg.GetSection("Cors:Origins").Get<string[]>() ?? [])
     .Select(o => o.Trim().TrimEnd('/'))
     .Where(o => o.Length > 0)
@@ -26,7 +27,7 @@ services.AddSwaggerExtension();
 var app = builder.Build();
 
 app.UseErrorHandlingMiddleware();
-// The API also serves the plain HTML / JS front end, so the whole app runs at http://localhost:5000.
+// API phục vụ luôn frontend HTML / JS, nên cả app chạy tại http://localhost:5000.
 app.UseStaticFrontend(app.Environment, cfg["Frontend:Path"]);
 app.UseRouting();
 app.UseCors("Frontends");

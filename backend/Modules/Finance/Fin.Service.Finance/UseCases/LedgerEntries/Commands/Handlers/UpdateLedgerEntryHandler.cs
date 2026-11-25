@@ -1,3 +1,4 @@
+// Sửa khoản thu / khoản chi (riêng đơn Etsy và phí quảng cáo Etsy có quy tắc riêng).
 using Fin.Domain.Finance.Constants;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.ErrorCodes;
@@ -15,6 +16,7 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
         private readonly PeriodLockPolicy _periodLock;
         private readonly AuditTrail _auditTrail;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public UpdateLedgerEntryHandler(IFinanceUnitOfWork unitOfWork, PeriodLockPolicy periodLock, AuditTrail auditTrail)
         {
             _unitOfWork = unitOfWork;

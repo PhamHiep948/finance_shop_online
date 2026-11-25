@@ -1,10 +1,13 @@
+// DbContext của module tài chính: các bảng của database và cách ánh xạ.
 using Fin.Domain.Finance.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fin.Infrastructure.Finance.Contexts
 {
+    /// <summary>DbContext EF Core: mỗi DbSet là một bảng; cấu hình bảng lấy từ các lớp *Configuration.</summary>
     public sealed class FinanceContext : DbContext
     {
+        /// <summary>Nhận cấu hình kết nối database.</summary>
         public FinanceContext(DbContextOptions<FinanceContext> options)
             : base(options)
         {
@@ -20,6 +23,7 @@ namespace Fin.Infrastructure.Finance.Contexts
         public DbSet<Translation> Translations => Set<Translation>();
         public DbSet<EtsyListingDailyStat> EtsyListingDailyStats => Set<EtsyListingDailyStat>();
 
+        /// <summary>Nạp mọi cấu hình bảng (IEntityTypeConfiguration) trong assembly này.</summary>
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(FinanceContext).Assembly);

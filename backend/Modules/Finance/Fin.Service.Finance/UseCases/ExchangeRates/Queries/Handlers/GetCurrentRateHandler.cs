@@ -1,3 +1,4 @@
+// Handler xử lý: tỷ giá dùng hôm nay: tỷ giá tự nhập cho hôm nay, không có thì của tháng này, không có nữa thì tỷ giá tham chiếu ECB.
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.Wrappers;
 using Fin.Model.Dto.Finance.Responses;
@@ -6,12 +7,16 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.ExchangeRates.Queries.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: tỷ giá dùng hôm nay: tỷ giá tự nhập cho hôm nay, không có thì của tháng này, không có nữa thì tỷ giá tham chiếu ECB.
+    /// </summary>
     public sealed class GetCurrentRateHandler : IRequestHandler<GetCurrentRateQuery, Response<FxCurrentResponse>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly IEcbRateProvider _ecbRates;
         private readonly TimeProvider _timeProvider;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public GetCurrentRateHandler(IFinanceUnitOfWork unitOfWork, IEcbRateProvider ecbRates, TimeProvider timeProvider)
         {
             _unitOfWork = unitOfWork;
@@ -19,9 +24,11 @@ namespace Fin.Service.Finance.UseCases.ExchangeRates.Queries.Handlers
             _timeProvider = timeProvider;
         }
 
+        /// <summary>
+        /// Tỷ giá dùng hôm nay: tỷ giá tự nhập cho hôm nay, không có thì của tháng này, không có nữa thì tỷ giá tham chiếu ECB.
+        /// </summary>
         public async Task<Response<FxCurrentResponse>> Handle(GetCurrentRateQuery request, CancellationToken cancellationToken)
         {
-            // A rate typed for today, then for the current month, wins over the ECB reference rate.
             var today = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
             var todayRate = await _unitOfWork.FxDailyRateRepository.GetAsync(today, cancellationToken);
             if (todayRate is { EurToUsd: > 0 })

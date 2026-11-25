@@ -1,11 +1,16 @@
+// Đổi entity khoản thu / chi sang dạng trả về cho frontend.
 using System.Globalization;
 using Fin.Domain.Finance.Entities;
 using Fin.Model.Dto.Finance.Responses;
 
 namespace Fin.Infrastructure.Finance.Mappers
 {
+    /// <summary>Đổi LedgerEntry → LedgerEntryResponse.</summary>
     public static class LedgerEntryMapper
     {
+        /// <summary>
+        /// Chép các trường của khoản (kể cả phần chi tiết JSON) sang dạng trả về; ngày dạng yyyy-MM-dd, kèm số chứng từ.
+        /// </summary>
         public static LedgerEntryResponse ToResponse(LedgerEntry entry, int attachmentCount) => new()
         {
             Id = entry.Id,

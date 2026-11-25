@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Migration EF (tự sinh): tạo bảng fx_daily (tỷ giá tự nhập theo ngày).
+using System;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 

@@ -1,3 +1,4 @@
+// Ghi lượt xem / yêu thích sản phẩm Etsy theo ngày và tính số tăng thêm trong một khoảng ngày.
 using System.Globalization;
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Interfaces;
@@ -7,25 +8,34 @@ using Fin.Service.Finance.Constants;
 
 namespace Fin.Service.Finance.Services
 {
-    // Etsy only reports lifetime views / favorites, so every read of the listings is kept as that day's counts;
-    // the views of a period are the counts at its last day minus the counts the day before it starts.
+    /// <summary>
+    /// Etsy chỉ cho số tích lũy từ khi đăng sản phẩm, nên mỗi lần đọc sản phẩm được lưu thành số của ngày hôm đó;
+    /// lượt xem của một khoảng = số ở ngày cuối khoảng − số ở ngày trước khi khoảng bắt đầu.
+    /// </summary>
     public sealed class EtsyListingStats
     {
-        // The listings page reads the listings and the period views at the same time: one writer at a time,
-        // so both do not insert the same (listing, day) row.
+        /// <summary>
+        /// Trang sản phẩm đọc danh sách sản phẩm và lượt xem theo khoảng cùng lúc: mỗi lúc chỉ một bên ghi, để hai bên không
+        /// cùng thêm một dòng (sản phẩm, ngày).
+        /// </summary>
         private static readonly SemaphoreSlim WriteLock = new(1, 1);
 
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly TimeProvider _timeProvider;
 
+        /// <summary>Nhận unit of work và đồng hồ.</summary>
         public EtsyListingStats(IFinanceUnitOfWork unitOfWork, TimeProvider timeProvider)
         {
             _unitOfWork = unitOfWork;
             _timeProvider = timeProvider;
         }
 
+        /// <summary>Ngày hôm nay theo giờ máy.</summary>
         private DateOnly Today => DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
 
+        /// <summary>
+        /// Lưu số lượt xem / yêu thích hiện tại của các sản phẩm làm số của hôm nay (đã có dòng hôm nay thì cập nhật).
+        /// </summary>
         public async Task RecordAsync(IReadOnlyCollection<EtsyListing> listings, CancellationToken cancellationToken)
         {
             if (listings.Count == 0)
@@ -65,6 +75,11 @@ namespace Fin.Service.Finance.Services
             }
         }
 
+        /// <summary>
+        /// Lượt xem / yêu thích tăng thêm trong from..to của từng sản phẩm và tổng cộng. Số gốc là số ngay trước khoảng; nếu
+        /// app bắt đầu ghi giữa khoảng thì lấy ngày ghi đầu tiên (Complete = false). Sản phẩm chưa có ở ngày gốc là sản phẩm
+        /// đăng sau, nên mọi lượt xem của nó tính vào khoảng. Etsy có thể giảm số (bỏ lượt xem rác) nên hiệu số âm tính là 0.
+        /// </summary>
         public async Task<EtsyListingViewsResponse> GetPeriodAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
         {
             var repository = _unitOfWork.EtsyListingStatRepository;
@@ -81,8 +96,6 @@ namespace Fin.Service.Finance.Services
                 return response;
             }
 
-            // The counts just before the period; when recording started inside the period, its first day stands in.
-            // A listing missing from that day was published later, so all its views fall in the period.
             var baseDay = from.AddDays(-1) > firstDay ? from.AddDays(-1) : firstDay;
             var before = (await repository.GetLatestAsync(baseDay, cancellationToken)).ToDictionary(x => x.ListingId);
             var end = await repository.GetLatestAsync(to, cancellationToken);
@@ -94,7 +107,6 @@ namespace Fin.Service.Finance.Services
                     return new EtsyListingPeriodViewsDto
                     {
                         ListingId = e.ListingId,
-                        // A count Etsy lowered (e.g. spam views removed) gives 0, never a negative number.
                         Views = Math.Max(0, e.Views - (b?.Views ?? 0)),
                         Favorites = Math.Max(0, e.Favorites - (b?.Favorites ?? 0)),
                     };
@@ -107,6 +119,7 @@ namespace Fin.Service.Finance.Services
             return response;
         }
 
+        /// <summary>Ngày dạng yyyy-MM-dd.</summary>
         private static string Iso(DateOnly date) => date.ToString(FinanceConstants.IsoDateFormat, CultureInfo.InvariantCulture);
     }
 }

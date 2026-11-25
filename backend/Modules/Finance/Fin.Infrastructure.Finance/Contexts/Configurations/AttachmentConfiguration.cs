@@ -1,11 +1,17 @@
+// Cấu hình ánh xạ entity Attachment với bảng attachments trong database.
 using Fin.Domain.Finance.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Fin.Infrastructure.Finance.Contexts.Configurations
 {
+    /// <summary>Ánh xạ Attachment ↔ bảng attachments.</summary>
     public sealed class AttachmentConfiguration : IEntityTypeConfiguration<Attachment>
     {
+        /// <summary>
+        /// Bảng attachments: tên cột, độ dài, chỉ mục theo khoản. Xóa hẳn một khoản thì các dòng chứng từ của nó trong
+        /// database cũng bị xóa theo (cascade).
+        /// </summary>
         public void Configure(EntityTypeBuilder<Attachment> builder)
         {
             builder.ToTable("attachments");
@@ -24,7 +30,6 @@ namespace Fin.Infrastructure.Finance.Contexts.Configurations
 
             builder.HasIndex(x => x.EntryId).HasDatabaseName("idx_attachment_entry");
 
-            // Purging an entry from the trash removes its attachment rows in the database as well.
             builder.HasOne(x => x.Entry)
                 .WithMany(x => x.Attachments)
                 .HasForeignKey(x => x.EntryId)

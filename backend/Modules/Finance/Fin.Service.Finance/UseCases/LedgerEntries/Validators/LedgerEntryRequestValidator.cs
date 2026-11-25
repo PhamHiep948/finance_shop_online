@@ -1,3 +1,4 @@
+// Kiểm tra dữ liệu form khoản thu / chi.
 using System.Globalization;
 using FluentValidation;
 using Fin.Domain.Finance.Constants;
@@ -6,11 +7,16 @@ using Fin.Service.Finance.Constants;
 
 namespace Fin.Service.Finance.UseCases.LedgerEntries.Validators
 {
+    /// <summary>
+    /// Ngày đúng dạng, mô tả không trống và ≤ 500 ký tự, danh mục hợp lệ, số tiền không âm, % thuế 0–100, loại tiền
+    /// USD / EUR.
+    /// </summary>
     public sealed class LedgerEntryRequestValidator : AbstractValidator<LedgerEntryRequest>
     {
-        // One combined message on purpose: the form shows a single toast, as the legacy API did.
+        /// <summary>Cố ý dùng chung một câu báo lỗi: form chỉ hiện một thông báo, giống API cũ.</summary>
         public const string Message = "Kiểm tra lại ngày, mô tả, danh mục, số tiền và thuế.";
 
+        /// <summary>Khai báo các quy tắc kiểm tra.</summary>
         public LedgerEntryRequestValidator()
         {
             RuleFor(x => x.Date)

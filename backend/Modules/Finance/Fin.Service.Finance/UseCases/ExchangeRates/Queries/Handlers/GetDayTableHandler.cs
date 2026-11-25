@@ -1,3 +1,4 @@
+// Handler xử lý: lịch tỷ giá của một tháng: mỗi ngày gồm tỷ giá tự nhập của ngày, của tháng, tỷ giá ECB, và tỷ giá app thực dùng
 using System.Globalization;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.Wrappers;
@@ -8,17 +9,25 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.ExchangeRates.Queries.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: lịch tỷ giá của một tháng: mỗi ngày gồm tỷ giá tự nhập của ngày, của tháng, tỷ giá ECB, và tỷ giá app thực dùng
+    /// </summary>
     public sealed class GetDayTableHandler : IRequestHandler<GetDayTableQuery, Response<List<FxDayRowResponse>>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly IEcbRateProvider _ecbRates;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public GetDayTableHandler(IFinanceUnitOfWork unitOfWork, IEcbRateProvider ecbRates)
         {
             _unitOfWork = unitOfWork;
             _ecbRates = ecbRates;
         }
 
+        /// <summary>
+        /// Lịch tỷ giá của một tháng: mỗi ngày gồm tỷ giá tự nhập của ngày, của tháng, tỷ giá ECB, và tỷ giá app thực dùng
+        /// kèm nguồn (ngày → tháng → mặc định 1).
+        /// </summary>
         public async Task<Response<List<FxDayRowResponse>>> Handle(GetDayTableQuery request, CancellationToken cancellationToken)
         {
             MonthKey.TryParse(request.Month, out var first);

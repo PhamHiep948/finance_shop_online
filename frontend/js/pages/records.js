@@ -1,6 +1,9 @@
-// Trang danh sách Khoản thu (#/incomes) và Khoản chi (#/expenses),
-// gồm modal chi tiết, form thêm/sửa và hộp chọn cột.
+// Trang danh sách Khoản thu (#/incomes) và Khoản chi (#/expenses): bảng, bộ lọc, panel chi tiết (sửa nhanh, tiền
+// xưởng / ship, chứng từ), form thêm / sửa, hộp chọn cột, quản lý danh mục và nhập đơn Etsy.
+
+/** Số dòng mỗi trang mặc định của bảng. */
 const PAGE_SIZE = 10;
+/** Số dòng mỗi trang tối đa người dùng được chọn. */
 const MAX_PAGE_SIZE = 500;
 
 /** Số dòng mỗi trang người dùng tự nhập, nhớ riêng cho khoản thu / khoản chi; chưa nhập thì 10. */
@@ -43,6 +46,7 @@ function drInput(iconName, label, control, { required = false, hint = "", cls = 
     </label>`;
 }
 
+/** Dấu gạch ngang hiện thay cho ô trống. */
 const dash = '<span class="muted">—</span>';
 /** Chữ "Trong EU" / "Ngoài EU" có màu theo khu vực bán; không có thì gạch ngang. */
 const regionText = (v) => (v ? `<span class="tag-text ${v === "IN_EU" ? "tx-eu" : "tx-out"}">${saleRegionLabel(v)}</span>` : dash);
@@ -669,7 +673,7 @@ function createRecordsPage(kind) {
       const date = r[dateKey];
       return (
         (!qq || text.toLowerCase().includes(qq)) &&
-        (!s.cat || (s.cat === "none" ? r.categoryId == null : String(r.categoryId) === s.cat)) &&
+        (!s.cats.length || s.cats.includes(r.categoryId == null ? "none" : String(r.categoryId))) &&
         (!s.src || r.source === s.src) &&
         (!s.region || r.saleRegion === s.region) &&
         (!s.origin || r.originScope === s.origin) &&
@@ -815,7 +819,7 @@ function createRecordsPage(kind) {
             <div class="empty-state">
               <div class="empty-state-icon">${icon(isIncome ? "trending-up" : "receipt")}</div>
               <strong>${isIncome ? "Chưa có khoản thu nào" : "Chưa có khoản chi nào"}</strong>
-              <p>${s.q || s.cat || s.src ? "Không có kết quả khớp với bộ lọc hiện tại." : isIncome ? "Bắt đầu bằng cách thêm khoản thu đầu tiên." : "Bắt đầu bằng cách thêm khoản chi đầu tiên."}</p>
+              <p>${s.q || s.cats.length || s.src || s.from || s.to ?"Không có kết quả khớp với bộ lọc hiện tại." : isIncome ? "Bắt đầu bằng cách thêm khoản thu đầu tiên." : "Bắt đầu bằng cách thêm khoản chi đầu tiên."}</p>
             </div>
           </td>
         </tr>`;
@@ -869,12 +873,7 @@ function createRecordsPage(kind) {
             ${dateFieldHtml(`${kind}-to`, s.to, 'data-filter="to"', "Đến ngày")}
           </div>
         </div>
-        <div class="rpt-ctl">
-          <span>${isIncome ? "Nhóm sản phẩm" : "Loại chi"}</span>
-          <select class="rpt-select${s.cat ? " is-active" : ""}" data-filter="cat">
-            ${optionsHtml([["", "Tất cả"], ...(isIncome ? [["none", NO_GROUP]] : []), ...cats().map((c) => [c.id, c.name])], s.cat)}
-          </select>
-        </div>
+        ${catPickHtml()}
         <div class="rpt-ctl"><span>Nguồn</span>${seg("src", sources)}</div>
         ${isIncome
           ? `<div class="rpt-ctl"><span>Khu vực</span>${seg("region", [["", "Tất cả"], ["IN_EU", "Trong EU"], ["OUTSIDE_EU", "Ngoài EU"]])}</div>`
@@ -883,6 +882,113 @@ function createRecordsPage(kind) {
               <select class="rpt-select${s.origin ? " is-active" : ""}" data-filter="origin">${optionsHtml([["", "Tất cả"], ...SCOPES.map((x) => [x.id, x.name])], s.origin)}</select>
             </div>`}
       </div>`;
+  }
+
+  /**
+   * Bộ lọc nhóm nâng cao: tick nhiều nhóm sản phẩm / loại chi cùng lúc, hoặc tick cả một nhóm loại đã lưu (dùng chung
+   * với trang Báo cáo; chỉ lấy các loại thuộc trang này, nhóm không có loại nào của trang này thì hiện mờ). Các loại
+   * đang tick lưu được thành nhóm mới ngay tại đây. Bảng lọc lại ngay khi tick; bấm Xong hoặc ra ngoài thì đóng khung.
+   * Nút hiện tên nhóm khi các loại đang chọn đúng bằng một nhóm.
+   */
+  function catPickHtml() {
+    const sel = new Set(s.cats);
+    const own = new Set(cats().map((c) => String(c.id)));
+    const groups = CATEGORY_GROUPS.map((g) => ({ id: g.id, name: g.name, ids: g.categoryIds.map(String).filter((id) => own.has(id)) }));
+    const items = [...(isIncome ? [["none", NO_GROUP]] : []), ...cats().map((c) => [String(c.id), c.name])];
+    const title = isIncome ? "Nhóm sản phẩm" : "Loại chi";
+    const allOn = items.length > 0 && items.every(([id]) => sel.has(id));
+    const exact = groups.find((g) => g.ids.length && g.ids.length === sel.size && g.ids.every((id) => sel.has(id)));
+    const label = exact ? `Nhóm: ${exact.name}` : sel.size ? `Đã chọn ${sel.size} ${isIncome ? "nhóm" : "loại"}` : "Tất cả";
+    const canSave = s.cats.some((id) => id !== "none");
+    return `
+      <div class="rpt-ctl rpt-pick-wrap">
+        <span>${title}</span>
+        <button type="button" class="rpt-pick-btn${sel.size ? " on" : ""}" data-action="pick-toggle" aria-expanded="${s.pickOpen}">
+          <span translate="no">${esc(label)}</span>${icon(s.pickOpen ? "chevron-up" : "chevron-down", 14)}
+        </button>
+        ${s.pickOpen ? `
+          <div class="rpt-pick-panel">
+            <div class="rpt-pick-cols">
+              <div class="rpt-pick-col">
+                <div class="rpt-pick-head"><b>Nhóm loại đã lưu</b></div>
+                ${groups.map((g) => g.ids.length
+                  ? `<label class="rpt-pick-item"><input type="checkbox" data-pick-group="${g.id}"${g.ids.every((id) => sel.has(id)) ? " checked" : ""} /> <span translate="no">${esc(g.name)} (${g.ids.length})</span></label>`
+                  : `<label class="rpt-pick-item is-off" title="Nhóm này không có ${title.toLowerCase()} nào"><input type="checkbox" disabled /> <span translate="no">${esc(g.name)} (0)</span></label>`).join("")
+                  || '<span class="muted rpt-pick-empty">Chưa có nhóm nào. Tick các loại bên cạnh rồi lưu thành nhóm.</span>'}
+              </div>
+              <div class="rpt-pick-col">
+                <div class="rpt-pick-head"><b>${title}</b>
+                  <button type="button" class="link-btn" data-action="pick-all">${allOn ? "Bỏ hết" : "Chọn hết"}</button>
+                </div>
+                ${items.map(([id, name]) => `
+                  <label class="rpt-pick-item"><input type="checkbox" data-pick="${esc(id)}"${sel.has(id) ? " checked" : ""} /> <span${id === "none" ? "" : ' translate="no"'}>${esc(name)}</span></label>`).join("")}
+              </div>
+            </div>
+            <div class="rpt-pick-foot">
+              <input type="text" class="toolbar-ctrl" id="rec-new-group" placeholder="Tên nhóm mới, VD: Hoa handmade" maxlength="150" aria-label="Tên nhóm mới" />
+              <button type="button" class="btn secondary sm" data-action="pick-save"${canSave ? "" : " disabled"}>${icon("plus", 13)} Lưu thành nhóm</button>
+              <span class="rpt-pick-spacer"></span>
+              <button type="button" class="btn ghost sm" data-action="pick-clear">Bỏ chọn</button>
+              <button type="button" class="btn primary sm" data-action="pick-close">Xong</button>
+            </div>
+          </div>` : ""}
+      </div>`;
+  }
+
+  /**
+   * Lưu các loại đang tick thành nhóm loại mới (dùng chung với trang Báo cáo) với tên vừa gõ; "Chưa phân nhóm" không
+   * đưa vào nhóm được nên bỏ qua.
+   */
+  async function saveCatGroup() {
+    const input = root.querySelector("#rec-new-group");
+    const name = input?.value.trim();
+    if (!name) { toast("Nhập tên nhóm trước khi lưu."); input?.focus(); return; }
+    const ids = s.cats.filter((id) => id !== "none").map(Number);
+    const res = await addGroup(name, ids);
+    if (res?.id) {
+      toast(`Đã lưu nhóm "${name}"`);
+      render(root);
+    }
+  }
+
+  /**
+   * Đổi các loại đang lọc rồi vẽ lại, giữ nguyên chỗ đang cuộn và tên nhóm đang gõ trong khung chọn loại. `ids`: các
+   * id cần bật / tắt.
+   */
+  function setPicked(ids, on) {
+    const cur = new Set(s.cats);
+    ids.forEach((id) => (on ? cur.add(id) : cur.delete(id)));
+    s.cats = [...cur];
+    s.page = 1;
+    const top = root.querySelector(".rpt-pick-cols")?.scrollTop || 0;
+    const draft = root.querySelector("#rec-new-group")?.value || "";
+    render(root);
+    const cols = root.querySelector(".rpt-pick-cols");
+    if (cols) cols.scrollTop = top;
+    const input = root.querySelector("#rec-new-group");
+    if (input) input.value = draft;
+  }
+
+  /**
+   * Nhận bộ lọc từ địa chỉ `params` (trang Báo cáo mở tab mới tới đây): from, to (yyyy-mm-dd), cats (id cách nhau dấu
+   * phẩy, "none" = chưa phân nhóm), src, region, origin, q. Có ít nhất một tham số thì thay toàn bộ bộ lọc đang có và
+   * mở hàng bộ lọc để thấy ngay đang lọc gì. `cats` chỉ giữ các loại của trang này (trang Thu & chi truyền chung một
+   * danh sách cho cả hai phía); không còn loại nào thì giữ nguyên để danh sách trống đúng như báo cáo.
+   * Trả về true nếu đã áp dụng.
+   */
+  function applyQueryFilters(params = query) {
+    if (!["from", "to", "cats", "src", "region", "origin", "q"].some((k) => params.has(k))) return false;
+    const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "");
+    const own = new Set(["none", ...cats().map((c) => String(c.id))]);
+    const picked = (params.get("cats") || "").split(",").map((x) => x.trim()).filter(Boolean);
+    const mine = picked.filter((id) => own.has(id));
+    Object.assign(s, {
+      q: params.get("q") || "",
+      cats: mine.length ? mine : picked,
+      src: params.get("src") || "", region: params.get("region") || "", origin: params.get("origin") || "",
+      from: iso(params.get("from")), to: iso(params.get("to")), page: 1, showFilters: true, viewId: null,
+    });
+    return true;
   }
 
   /** Modal chọn cột hiển thị và thứ tự cột của bảng. */
@@ -1296,7 +1402,11 @@ function createRecordsPage(kind) {
   function render(el, q) {
     root = el;
     if (q) query = q;
-    const hasFilters = Boolean(s.cat || s.src || s.region || s.origin || s.from || s.to);
+    if (applyQueryFilters()) {
+      navigate(basePath, true);
+      return;
+    }
+    const hasFilters = Boolean(s.cats.length || s.src || s.region || s.origin || s.from || s.to);
     const form = formTarget();
     const viewRec = s.viewId ? list().find((x) => x.id === s.viewId) : null;
     const etsyResult = query.get("etsy");
@@ -1358,6 +1468,11 @@ function createRecordsPage(kind) {
       <div class="drawer-back${form ? " open" : ""}" data-close="form">
         <div>${form ? recordFormHtml(kind, form.rec, s.formAnim) : ""}</div>
       </div>`;
+    const pickPanel = root.querySelector(".record-filters .rpt-pick-panel");
+    if (pickPanel) {
+      const over = pickPanel.getBoundingClientRect().right - (document.documentElement.clientWidth - 16);
+      if (over > 0) pickPanel.style.left = `${-over}px`;
+    }
     restoreDetailScroll(scroll);
     s.viewAnim = false;
     s.formAnim = false;
@@ -1525,14 +1640,28 @@ function createRecordsPage(kind) {
       else if (which === "form") closeForm();
       return;
     }
+    if (s.pickOpen && !e.target.closest(".rpt-pick-wrap")) {
+      s.pickOpen = false;
+      render(root);
+      return;
+    }
     const el = e.target.closest("[data-action]");
     if (!el || !root.contains(el)) return;
     switch (el.dataset.action) {
       case "open-link": break;
+      case "pick-toggle": s.pickOpen = !s.pickOpen; render(root); break;
+      case "pick-close": s.pickOpen = false; render(root); break;
+      case "pick-clear": setPicked([...s.cats], false); break;
+      case "pick-save": saveCatGroup(); break;
+      case "pick-all": {
+        const ids = [...(isIncome ? ["none"] : []), ...cats().map((c) => String(c.id))];
+        setPicked(ids, !ids.every((id) => s.cats.includes(id)));
+        break;
+      }
       case "toggle-filters": s.showFilters = !s.showFilters; render(root); break;
       case "set-filter": s[el.dataset.key] = el.dataset.value; s.page = 1; render(root); break;
       case "clear-filters":
-        Object.assign(s, { q: "", cat: "", src: "", region: "", origin: "", from: "", to: "", page: 1 });
+        Object.assign(s, { q: "", cats: [], src: "", region: "", origin: "", from: "", to: "", page: 1, pickOpen: false });
         render(root);
         break;
       case "new": navigate(`${basePath}?new=1`); break;
@@ -1665,6 +1794,13 @@ function createRecordsPage(kind) {
     const draftForm = t.closest?.('form[data-form="cost"]');
     if (draftForm) rememberCostDraft(draftForm);
     if (t.classList.contains("date-text")) return;
+    if (t.dataset.pick !== undefined) { setPicked([t.dataset.pick], t.checked); return; }
+    if (t.dataset.pickGroup) {
+      const own = new Set(cats().map((c) => String(c.id)));
+      const g = CATEGORY_GROUPS.find((x) => String(x.id) === t.dataset.pickGroup);
+      setPicked((g?.categoryIds || []).map(String).filter((id) => own.has(id)), t.checked);
+      return;
+    }
     if (t.dataset.action === "ccy") { setCcy(t.value); return; }
     if (t.name === "currency" && t.closest("form.record-form")) { refreshCcyLabels(t.form, "data-ccy-label", t.value); return; }
     if (t.dataset.action === "set-currency") {
@@ -1962,7 +2098,7 @@ function createRecordsPage(kind) {
   return {
     init() {
       s = {
-        q: "", cat: "", src: "", region: "", origin: "", from: "", to: "", page: 1, pageSize: loadPageSize(kind),
+        q: "", cats: [], pickOpen: false, src: "", region: "", origin: "", from: "", to: "", page: 1, pageSize: loadPageSize(kind),
         showFilters: false, cols: loadCols(kind), colOrder: loadColOrder(kind),
         colsOpen: false, draftCols: {}, draftOrder: [], viewId: null, costDraft: null,
         att: null, pendingFiles: [], formKey: "", catsOpen: false, catsMode: "category", catEditId: null, viewAnim: false, formAnim: false,
@@ -1971,8 +2107,63 @@ function createRecordsPage(kind) {
     },
     render,
     destroy() {},
+    /** Áp bộ lọc từ `params` mà không đổi địa chỉ (trang Thu & chi dùng). */
+    applyFilters: (params) => applyQueryFilters(params),
+    /** Số khoản đang hiện theo bộ lọc hiện tại. */
+    count: () => filtered().length,
   };
 }
 
+/** Trang Khoản thu và trang Khoản chi dùng chung một khuôn. */
 const IncomesPage = createRecordsPage("income");
 const ExpensesPage = createRecordsPage("expense");
+
+/**
+ * Trang Thu & chi (#/ledger): một tab trình duyệt có 2 tab con Khoản thu / Khoản chi dùng chung bộ lọc nhận từ địa
+ * chỉ (trang Báo cáo mở tới đây khi bấm số liệu liên quan cả thu lẫn chi, vì trình duyệt chỉ cho mở 1 tab mỗi lần
+ * bấm). Mỗi tab con là chính trang Khoản thu / Khoản chi; thêm, sửa khoản thì chuyển sang trang riêng đó.
+ */
+const LedgerPage = {
+  tab: "inc",
+
+  /** Khởi tạo lại 2 trang con và về tab Khoản thu. */
+  init() {
+    IncomesPage.init();
+    ExpensesPage.init();
+    this.tab = "inc";
+  },
+
+  /**
+   * Vẽ thanh tab con rồi vẽ trang con đang chọn vào khung bên dưới. Địa chỉ có bộ lọc thì áp cho cả hai trang con
+   * một lần rồi bỏ bộ lọc khỏi địa chỉ (giữ tab); `tab=exp` mở sẵn tab Khoản chi.
+   */
+  render(root, q) {
+    if (q?.get("tab") === "exp" || q?.get("tab") === "inc") this.tab = q.get("tab");
+    if (q && IncomesPage.applyFilters(q)) {
+      ExpensesPage.applyFilters(q);
+      navigate(`/ledger?tab=${this.tab}`, true);
+      return;
+    }
+    const tabs = [["inc", "Khoản thu", IncomesPage], ["exp", "Khoản chi", ExpensesPage]];
+    root.innerHTML = `
+      <div class="ledger-tabs" role="tablist">
+        ${tabs.map(([key, label, page]) => `
+          <button type="button" role="tab" class="ledger-tab${this.tab === key ? " on" : ""}" data-ledger-tab="${key}" aria-selected="${this.tab === key}">
+            ${icon(key === "inc" ? "trending-up" : "trending-down", 15)} ${label} <span class="ledger-count">${page.count()}</span>
+          </button>`).join("")}
+      </div>
+      <div data-slot="ledger"></div>`;
+    root.onclick = (e) => {
+      const btn = e.target.closest("[data-ledger-tab]");
+      if (!btn || btn.dataset.ledgerTab === this.tab) return;
+      this.tab = btn.dataset.ledgerTab;
+      history.replaceState(null, "", `#/ledger?tab=${this.tab}`);
+      this.render(root);
+    };
+    const page = this.tab === "exp" ? ExpensesPage : IncomesPage;
+    page.render(root.querySelector('[data-slot="ledger"]'), new URLSearchParams());
+  },
+
+  /** Không giữ gì cần dọn. */
+  destroy() {},
+};

@@ -3,15 +3,20 @@
 // Độ rộng nhớ trong trình duyệt (localStorage) theo trang + loại bảng + cột; cột có `data-col` thì nhớ theo mã cột
 // (đổi thứ tự / ẩn cột vẫn đúng), còn lại theo vị trí cột. Bảng có `data-noresize` thì bỏ qua.
 
+/** Khóa localStorage lưu độ rộng cột, và độ rộng tối thiểu của một cột (px). */
 const COLW_STORAGE = "fm_colw";
 const COLW_MIN = 48;
 
+/**
+ * Trạng thái: độ rộng đã nhớ, cột đang kéo, và cờ "vừa kéo xong" (để bỏ qua cú bấm ngay sau khi thả chuột).
+ */
 const colw = {
   saved: (() => { try { return JSON.parse(localStorage.getItem(COLW_STORAGE)) || {}; } catch { return {}; } })(),
   drag: null,
   justDragged: false,
 };
 
+/** Lưu độ rộng đã nhớ vào localStorage (lỗi thì bỏ qua). */
 function colwPersist() {
   try { localStorage.setItem(COLW_STORAGE, JSON.stringify(colw.saved)); } catch { /* bỏ qua */ }
 }
@@ -24,7 +29,9 @@ function colwTableKey(table) {
   return `${page}|${cls}|${same.indexOf(table)}`;
 }
 
+/** Các ô tiêu đề cột (hàng đầu của thead). */
 const colwHeads = (table) => [...(table.tHead?.rows[0]?.cells || [])];
+/** Khóa nhớ của một cột: mã cột data-col, không có thì vị trí cột. */
 const colwColKey = (th, i) => th.dataset.col || String(i);
 
 /** Gắn tay kéo vào các tiêu đề cột của bảng (một lần) và dùng lại độ rộng đã nhớ. */
@@ -57,6 +64,7 @@ function colwFix(table, saved = {}) {
   table.style.width = `${widths.reduce((t, w) => t + w, 0)}px`;
 }
 
+/** Trả bảng về độ rộng tự động và quên độ rộng đã nhớ. */
 function colwReset(table) {
   delete colw.saved[colwTableKey(table)];
   colwPersist();
@@ -65,15 +73,22 @@ function colwReset(table) {
   colwHeads(table).forEach((th) => { th.style.width = ""; });
 }
 
+/** Nhớ độ rộng hiện tại của mọi cột trong bảng. */
 function colwRemember(table) {
   colw.saved[colwTableKey(table)] = Object.fromEntries(colwHeads(table).map((th, i) => [colwColKey(th, i), Math.round(th.getBoundingClientRect().width)]));
   colwPersist();
 }
 
+/** Gắn tay kéo cho các bảng mới chưa gắn. */
 function colwScan() {
   document.querySelectorAll("table:not([data-colw])").forEach(colwDecorate);
 }
 
+/**
+ * Khởi động tính năng: gắn tay kéo cho bảng đang có, theo dõi DOM để gắn cho bảng mới (gộp theo khung hình), và bắt
+ * sự kiện chuột: nhấn vào tay kéo → kéo đổi độ rộng → thả thì nhớ lại. Thả chuột trên tiêu đề có nút sắp xếp thì
+ * không tính là bấm sắp xếp. Nhấp đúp vào tay kéo để trả về như cũ.
+ */
 function initColumnResize() {
   colwScan();
   let queued = false;
@@ -109,7 +124,6 @@ function initColumnResize() {
     colw.drag = null;
     document.body.classList.remove("is-col-resizing");
     colwRemember(d.table);
-    // Thả chuột trên tiêu đề cột có nút sắp xếp: không tính là bấm sắp xếp.
     colw.justDragged = true;
     setTimeout(() => { colw.justDragged = false; }, 0);
   });

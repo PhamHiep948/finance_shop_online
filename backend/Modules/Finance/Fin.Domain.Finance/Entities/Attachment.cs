@@ -1,7 +1,11 @@
+// Entity chứng từ đính kèm (ảnh, PDF…) của một khoản thu / chi.
 using Fin.Domain.Shared.Common;
 
 namespace Fin.Domain.Finance.Entities
 {
+    /// <summary>
+    /// Chứng từ đính kèm: tên file gốc người dùng tải lên, tên file lưu trên đĩa, loại file, dung lượng, thời điểm tải.
+    /// </summary>
     public sealed class Attachment : BaseEntity
     {
         public long EntryId { get; set; }

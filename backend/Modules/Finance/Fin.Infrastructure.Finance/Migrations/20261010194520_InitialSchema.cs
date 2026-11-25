@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Migration EF (tự sinh): tạo các bảng ban đầu của database.
+using System;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 

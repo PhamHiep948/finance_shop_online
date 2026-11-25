@@ -1,5 +1,7 @@
+// Các giá trị cố định về bán hàng: khu vực bán, kênh bán, phương thức thanh toán, loại tiền.
 namespace Fin.Domain.Finance.Constants
 {
+    /// <summary>Giá trị cố định về bán hàng và loại tiền (USD / EUR).</summary>
     public static class SalesValues
     {
         public const string RegionInEu = "IN_EU";
@@ -9,10 +11,14 @@ namespace Fin.Domain.Finance.Constants
         public const string DefaultCurrency = "USD";
         public const string CurrencyEur = "EUR";
 
-        // Entries keep the amounts in the currency they were typed in: USD or EUR. Anything else counts as USD.
+        /// <summary>
+        /// Chuẩn hóa loại tiền của khoản: số tiền lưu theo loại tiền người dùng chọn, chỉ USD hoặc EUR;
+        /// mọi giá trị khác (kể cả để trống) tính là USD.
+        /// </summary>
         public static string CurrencyOf(string? code) =>
             string.Equals(code?.Trim(), CurrencyEur, StringComparison.OrdinalIgnoreCase) ? CurrencyEur : DefaultCurrency;
 
+        /// <summary>Loại tiền gửi lên có hợp lệ không: để trống, USD hoặc EUR.</summary>
         public static bool IsKnownCurrency(string? code) =>
             string.IsNullOrWhiteSpace(code)
             || string.Equals(code.Trim(), DefaultCurrency, StringComparison.OrdinalIgnoreCase)

@@ -1,10 +1,11 @@
+// Yêu cầu lấy phí quảng cáo Etsy; From / To là ngày (yyyy-MM-dd), tính cả hai đầu.
 using Fin.Infrastructure.Shared.Wrappers;
 using Fin.Model.Dto.Finance.Responses;
 using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Etsy.Queries
 {
-    // From / To are days (yyyy-MM-dd), both included.
+    /// <summary>Yêu cầu lấy phí quảng cáo Etsy; From / To là ngày (yyyy-MM-dd), tính cả hai đầu.</summary>
     public sealed class GetEtsyFeesQuery : IRequest<Response<EtsyFeesResponse>>
     {
         public string? From { get; set; }

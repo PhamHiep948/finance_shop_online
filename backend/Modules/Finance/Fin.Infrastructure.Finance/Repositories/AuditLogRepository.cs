@@ -1,3 +1,4 @@
+// Truy vấn bảng lịch sử chỉnh sửa bằng EF Core.
 using System.Globalization;
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
@@ -8,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Fin.Infrastructure.Finance.Repositories
 {
+    /// <summary>Cài đặt IAuditLogRepository trên bảng audit_logs.</summary>
     public sealed class AuditLogRepository : IAuditLogRepository
     {
         private const string EntryFilter = "ENTRY";
@@ -15,11 +17,17 @@ namespace Fin.Infrastructure.Finance.Repositories
 
         private readonly FinanceContext _dbContext;
 
+        /// <summary>Nhận DbContext dùng chung của request.</summary>
         public AuditLogRepository(FinanceContext dbContext)
         {
             _dbContext = dbContext;
         }
 
+        /// <summary>
+        /// Tìm lịch sử theo bộ lọc rồi trả một trang (mới nhất trước) và tổng số dòng. Bộ lọc đối tượng "ENTRY" = mọi
+        /// khoản thu / chi; bộ lọc thao tác "ATTACH" = thêm / xóa chứng từ; chữ tìm kiếm so với tên và ghi chú;
+        /// khoảng ngày tính trọn ngày cuối.
+        /// </summary>
         public async Task<(List<AuditLog> Items, long Total)> SearchAsync(AuditLogSearchRequest request, CancellationToken cancellationToken)
         {
             var query = _dbContext.AuditLogs.AsNoTracking();
@@ -66,8 +74,10 @@ namespace Fin.Infrastructure.Finance.Repositories
             return (items, total);
         }
 
+        /// <summary>Đánh dấu thêm mới (lưu khi commit).</summary>
         public void Add(AuditLog log) => _dbContext.AuditLogs.Add(log);
 
+        /// <summary>Đọc ngày dạng yyyy-MM-dd; sai dạng thì false.</summary>
         private static bool TryParseDate(string? value, out DateOnly date) =>
             DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
     }

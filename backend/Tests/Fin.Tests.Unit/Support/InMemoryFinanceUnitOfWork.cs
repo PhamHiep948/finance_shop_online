@@ -1,3 +1,4 @@
+// Unit of work giả giữ dữ liệu trong bộ nhớ cho test.
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Finance.Mappers;
@@ -30,6 +31,7 @@ namespace Fin.Tests.Unit.Support
         public List<EtsyListingDailyStat> ListingStats { get; } = [];
         public int Commits { get; private set; }
 
+        /// <summary>Các repository đều là chính đối tượng này.</summary>
         public ILedgerEntryRepository LedgerEntryRepository => this;
         public ICategoryRepository CategoryRepository => this;
         public IFxMonthlyRateRepository FxMonthlyRateRepository => this;
@@ -40,30 +42,35 @@ namespace Fin.Tests.Unit.Support
         public ICategoryGroupRepository CategoryGroupRepository => throw new NotSupportedException();
         public ITranslationRepository TranslationRepository => throw new NotSupportedException();
 
+        /// <summary>Thêm sẵn một danh mục.</summary>
         public InMemoryFinanceUnitOfWork WithCategory(string kind, string name)
         {
             Categories.Add(new Category { Id = _nextId++, Kind = kind, Name = name });
             return this;
         }
 
+        /// <summary>Thêm sẵn tỷ giá của một tháng.</summary>
         public InMemoryFinanceUnitOfWork WithMonthlyRate(string month, decimal eurToUsd)
         {
             MonthlyRates.Add(new FxMonthlyRate { Month = month, EurToUsd = eurToUsd });
             return this;
         }
 
+        /// <summary>Thêm sẵn tỷ giá của một ngày.</summary>
         public InMemoryFinanceUnitOfWork WithDailyRate(DateOnly date, decimal eurToUsd)
         {
             DailyRates.Add(new FxDailyRate { Date = date, EurToUsd = eurToUsd });
             return this;
         }
 
+        /// <summary>Thêm sẵn số lượt xem / yêu thích của một sản phẩm trong một ngày.</summary>
         public InMemoryFinanceUnitOfWork WithListingStat(long listingId, DateOnly date, int views, int favorites = 0)
         {
             ListingStats.Add(new EtsyListingDailyStat { ListingId = listingId, Date = date, Views = views, Favorites = favorites });
             return this;
         }
 
+        /// <summary>Thêm sẵn một khoản (cấp id ngay).</summary>
         public InMemoryFinanceUnitOfWork WithEntry(LedgerEntry entry)
         {
             entry.Id = _nextId++;
@@ -71,6 +78,7 @@ namespace Fin.Tests.Unit.Support
             return this;
         }
 
+        /// <summary>Lưu giả: cấp id cho khoản mới, đưa mọi thay đổi đang chờ vào dữ liệu, đếm số lần lưu.</summary>
         public Task CommitAsync(CancellationToken cancellationToken = default)
         {
             foreach (var entry in _pendingEntries)
@@ -93,33 +101,40 @@ namespace Fin.Tests.Unit.Support
             return Task.CompletedTask;
         }
 
+        /// <summary>Không có transaction thật: chạy thẳng `action`.</summary>
         public Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken = default) => action();
 
         // ---- Ledger entries
+        /// <summary>Mã đơn đã có khoản (của kênh bán và loại khoản này).</summary>
         public Task<HashSet<string>> GetExistingOrderCodesAsync(string salesChannel, IReadOnlyCollection<string> orderCodes, CancellationToken cancellationToken, string kind = "INCOME") =>
             Task.FromResult(Entries
                 .Where(x => x.Kind == kind && x.SalesChannel == salesChannel && x.OrderCode != null && orderCodes.Contains(x.OrderCode))
                 .Select(x => x.OrderCode!)
                 .ToHashSet());
 
+        /// <summary>Các khoản của loại và kênh bán có mã đơn trong danh sách.</summary>
         public Task<List<LedgerEntry>> GetByOrderCodesAsync(string kind, string salesChannel, IReadOnlyCollection<string> orderCodes, CancellationToken cancellationToken) =>
             Task.FromResult(Entries
                 .Where(x => x.Kind == kind && x.SalesChannel == salesChannel && x.OrderCode != null && orderCodes.Contains(x.OrderCode))
                 .ToList());
 
+        /// <summary>Chờ thêm khoản khi lưu.</summary>
         void ILedgerEntryRepository.Add(LedgerEntry entry) => _pendingEntries.Add(entry);
 
         Task<(List<LedgerEntryResponse> Items, long Total)> ILedgerEntryRepository.SearchAsync(string kind, LedgerSearchRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        /// <summary>Một khoản chưa xóa, dạng trả về.</summary>
         Task<LedgerEntryResponse?> ILedgerEntryRepository.GetResponseAsync(string kind, long id, CancellationToken cancellationToken) =>
             Task.FromResult(Entries.FirstOrDefault(x => x.Kind == kind && x.Id == id && x.DeletedAt == null) is { } entry
                 ? LedgerEntryMapper.ToResponse(entry, 0)
                 : null);
         Task<LedgerEntryResponse?> ILedgerEntryRepository.GetAnyResponseAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
         Task<List<LedgerEntryResponse>> ILedgerEntryRepository.GetDeletedResponsesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        /// <summary>Một khoản chưa xóa.</summary>
         Task<LedgerEntry?> ILedgerEntryRepository.GetAsync(string kind, long id, CancellationToken cancellationToken) =>
             Task.FromResult(Entries.FirstOrDefault(x => x.Kind == kind && x.Id == id && x.DeletedAt == null));
         Task<LedgerEntry?> ILedgerEntryRepository.GetAnyAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
         Task<List<LedgerEntry>> ILedgerEntryRepository.GetDeletedAsync(DateTime? deletedBefore, CancellationToken cancellationToken) => throw new NotSupportedException();
+        /// <summary>Các khoản chi gắn với khoản thu (deleted = lấy khoản đã xóa).</summary>
         Task<List<LedgerEntry>> ILedgerEntryRepository.GetLinkedExpensesAsync(long incomeId, bool deleted, CancellationToken cancellationToken) =>
             Task.FromResult(Entries
                 .Where(x => x.Kind == "EXPENSE" && x.LinkedIncomeId == incomeId && (x.DeletedAt != null) == deleted)
@@ -127,16 +142,19 @@ namespace Fin.Tests.Unit.Support
         void ILedgerEntryRepository.Remove(LedgerEntry entry) => throw new NotSupportedException();
 
         // ---- Categories
+        /// <summary>Id danh mục theo loại và tên.</summary>
         public Task<long?> FindIdByNameAsync(string kind, string name, CancellationToken cancellationToken) =>
             Task.FromResult(Categories.Where(x => x.Kind == kind && x.Name == name).Select(x => (long?)x.Id).FirstOrDefault());
 
         Task<List<CategoryResponse>> ICategoryRepository.GetListAsync(string kind, CancellationToken cancellationToken) => throw new NotSupportedException();
         Task<Category?> ICategoryRepository.GetByIdAsync(long id, string kind, CancellationToken cancellationToken) => throw new NotSupportedException();
+        /// <summary>Có danh mục id này thuộc loại `kind` không.</summary>
         Task<bool> ICategoryRepository.ExistsAsync(long id, string kind, CancellationToken cancellationToken) =>
             Task.FromResult(Categories.Any(x => x.Id == id && x.Kind == kind));
         Task<bool> ICategoryRepository.NameExistsAsync(string kind, string name, long? excludeId, CancellationToken cancellationToken) => throw new NotSupportedException();
         Task<int> ICategoryRepository.CountEntriesAsync(long id, string kind, bool deleted, CancellationToken cancellationToken) => throw new NotSupportedException();
         Task<int> ICategoryRepository.ClearScopeAsync(long scopeId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        /// <summary>Thêm danh mục ngay (cấp id luôn).</summary>
         void ICategoryRepository.Add(Category category)
         {
             category.Id = _nextId++;
@@ -145,29 +163,39 @@ namespace Fin.Tests.Unit.Support
         void ICategoryRepository.Remove(Category category) => throw new NotSupportedException();
 
         // ---- Monthly rates
+        /// <summary>Mọi tỷ giá tháng.</summary>
         Task<Dictionary<string, decimal>> IFxMonthlyRateRepository.GetAllAsync(CancellationToken cancellationToken) =>
             Task.FromResult(MonthlyRates.ToDictionary(x => x.Month, x => x.EurToUsd));
 
+        /// <summary>Tỷ giá của một tháng.</summary>
         Task<FxMonthlyRate?> IFxMonthlyRateRepository.GetAsync(string month, CancellationToken cancellationToken) =>
             Task.FromResult(MonthlyRates.FirstOrDefault(x => x.Month == month));
 
+        /// <summary>Chờ thêm tỷ giá tháng khi lưu.</summary>
         void IFxMonthlyRateRepository.Add(FxMonthlyRate rate) => _pendingMonthly.Add(rate);
+        /// <summary>Chờ xóa tỷ giá tháng khi lưu.</summary>
         void IFxMonthlyRateRepository.Remove(FxMonthlyRate rate) => _removedMonthly.Add(rate);
 
         // ---- Daily rates
+        /// <summary>Mọi tỷ giá ngày.</summary>
         Task<Dictionary<DateOnly, decimal>> IFxDailyRateRepository.GetAllAsync(CancellationToken cancellationToken) =>
             Task.FromResult(DailyRates.ToDictionary(x => x.Date, x => x.EurToUsd));
 
+        /// <summary>Tỷ giá của một ngày.</summary>
         Task<FxDailyRate?> IFxDailyRateRepository.GetAsync(DateOnly date, CancellationToken cancellationToken) =>
             Task.FromResult(DailyRates.FirstOrDefault(x => x.Date == date));
 
+        /// <summary>Chờ thêm tỷ giá ngày khi lưu.</summary>
         void IFxDailyRateRepository.Add(FxDailyRate rate) => _pendingDaily.Add(rate);
+        /// <summary>Chờ xóa tỷ giá ngày khi lưu.</summary>
         void IFxDailyRateRepository.Remove(FxDailyRate rate) => _removedDaily.Add(rate);
 
         // ---- Etsy listing counts per day
+        /// <summary>Ngày đầu tiên có số lượt xem.</summary>
         Task<DateOnly?> IEtsyListingStatRepository.GetFirstDateAsync(CancellationToken cancellationToken) =>
             Task.FromResult(ListingStats.Count == 0 ? (DateOnly?)null : ListingStats.Min(x => x.Date));
 
+        /// <summary>Với mỗi sản phẩm, dòng gần nhất có ngày ≤ `onOrBefore`.</summary>
         Task<List<EtsyListingDailyStat>> IEtsyListingStatRepository.GetLatestAsync(DateOnly onOrBefore, CancellationToken cancellationToken) =>
             Task.FromResult(ListingStats
                 .Where(x => x.Date <= onOrBefore)
@@ -175,12 +203,15 @@ namespace Fin.Tests.Unit.Support
                 .Select(g => g.MaxBy(x => x.Date)!)
                 .ToList());
 
+        /// <summary>Các dòng của đúng một ngày.</summary>
         Task<List<EtsyListingDailyStat>> IEtsyListingStatRepository.GetByDateAsync(DateOnly date, CancellationToken cancellationToken) =>
             Task.FromResult(ListingStats.Where(x => x.Date == date).ToList());
 
+        /// <summary>Chờ thêm dòng lượt xem khi lưu.</summary>
         void IEtsyListingStatRepository.Add(EtsyListingDailyStat stat) => _pendingListingStats.Add(stat);
 
         // ---- Audit log
+        /// <summary>Thêm dòng lịch sử ngay.</summary>
         void IAuditLogRepository.Add(AuditLog log) => AuditLogs.Add(log);
 
         Task<(List<AuditLog> Items, long Total)> IAuditLogRepository.SearchAsync(AuditLogSearchRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();

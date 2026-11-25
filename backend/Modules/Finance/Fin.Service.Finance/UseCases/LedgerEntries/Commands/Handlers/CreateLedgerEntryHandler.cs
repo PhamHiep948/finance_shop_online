@@ -1,3 +1,4 @@
+// Handler xử lý: thêm khoản thu / chi.
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Interfaces;
@@ -9,12 +10,14 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
 {
+    /// <summary>Handler MediatR: thêm khoản thu / chi.</summary>
     public sealed class CreateLedgerEntryHandler : IRequestHandler<CreateLedgerEntryCommand, Response<LedgerEntryResponse>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly PeriodLockPolicy _periodLock;
         private readonly AuditTrail _auditTrail;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public CreateLedgerEntryHandler(IFinanceUnitOfWork unitOfWork, PeriodLockPolicy periodLock, AuditTrail auditTrail)
         {
             _unitOfWork = unitOfWork;
@@ -22,10 +25,14 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
             _auditTrail = auditTrail;
         }
 
+        /// <summary>
+        /// Thêm khoản thu / chi.
+        /// Luồng: kiểm tra danh mục (khoản thu được để trống nhóm sản phẩm, khoản chi bắt buộc có loại chi đúng loại) → kiểm
+        /// tra khóa sổ theo ngày → chép dữ liệu form vào entity → thêm, lưu và ghi lịch sử trong một transaction.
+        /// </summary>
         public async Task<Response<LedgerEntryResponse>> Handle(CreateLedgerEntryCommand request, CancellationToken cancellationToken)
         {
             var payload = request.Payload;
-            // Only an income may be left without a product group; an expense always needs its category.
             if (payload.CategoryId is not { } categoryId
                     ? request.Kind != LedgerKinds.Income
                     : !await _unitOfWork.CategoryRepository.ExistsAsync(categoryId, request.Kind, cancellationToken))

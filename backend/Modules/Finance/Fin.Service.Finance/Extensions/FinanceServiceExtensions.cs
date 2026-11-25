@@ -1,3 +1,4 @@
+// Đăng ký tầng nghiệp vụ (MediatR, validator, dịch vụ, tiến trình chạy nền) vào DI.
 using FluentValidation;
 using Fin.Infrastructure.Shared.Behaviours;
 using Fin.Service.Finance.Services;
@@ -7,8 +8,13 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Fin.Service.Finance.Extensions
 {
+    /// <summary>Đăng ký tầng nghiệp vụ của module tài chính.</summary>
     public static class FinanceServiceExtensions
     {
+        /// <summary>
+        /// Đăng ký mọi handler MediatR và validator trong assembly, gắn bước kiểm tra dữ liệu trước handler, các dịch vụ
+        /// nghiệp vụ (khóa sổ, lịch sử, nhập Etsy, thùng rác…) và hai tiến trình chạy nền (đồng bộ Etsy, dọn thùng rác).
+        /// </summary>
         public static IServiceCollection AddFinanceServiceLayer(this IServiceCollection services)
         {
             var assembly = typeof(FinanceServiceExtensions).Assembly;

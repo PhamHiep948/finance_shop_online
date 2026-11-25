@@ -1,5 +1,10 @@
+// Một khoản thu / khoản chi trả về cho frontend.
 namespace Fin.Model.Dto.Finance.Responses
 {
+    /// <summary>
+    /// Khoản thu / chi đầy đủ: thông tin chung, số tiền theo loại tiền đã lưu (CurrencyCode), chi tiết, số chứng từ,
+    /// thời điểm tạo / sửa / xóa.
+    /// </summary>
     public sealed class LedgerEntryResponse
     {
         public long Id { get; set; }

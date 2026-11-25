@@ -1,11 +1,14 @@
+// Cấu hình ánh xạ entity EtsyListingDailyStat với bảng etsy_listing_daily trong database.
 using Fin.Domain.Finance.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Fin.Infrastructure.Finance.Contexts.Configurations
 {
+    /// <summary>Ánh xạ EtsyListingDailyStat ↔ bảng etsy_listing_daily.</summary>
     public sealed class EtsyListingDailyStatConfiguration : IEntityTypeConfiguration<EtsyListingDailyStat>
     {
+        /// <summary>Bảng etsy_listing_daily: khóa chính (sản phẩm, ngày), chỉ mục theo ngày.</summary>
         public void Configure(EntityTypeBuilder<EtsyListingDailyStat> builder)
         {
             builder.ToTable("etsy_listing_daily");

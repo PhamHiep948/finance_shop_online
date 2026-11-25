@@ -5,21 +5,31 @@
 // Số trong chữ được thay bằng {0}, {1}… nên "Trang 2 / 5" và "Trang 3 / 9" dùng chung một bản dịch "Seite {0} / {1}".
 // Vùng có thuộc tính translate="no" (dữ liệu người dùng: tên sản phẩm, nội dung khoản chi…) không dịch và không gom.
 
+/** Các ngôn ngữ giao diện: mã, nhãn ngắn, tên đầy đủ. */
 const I18N_LANGS = [["vi", "VI", "Tiếng Việt"], ["de", "DE", "Deutsch"]];
+/** Các thuộc tính chứa chữ cần dịch. */
 const I18N_ATTRS = ["placeholder", "title", "aria-label"];
-// .cell-code: mã đơn, mã hóa đơn… (dữ liệu, không phải chữ giao diện).
+/**
+ * Vùng không dịch: script, ô nhập dài, mã (.cell-code: mã đơn, mã hóa đơn… là dữ liệu, không phải chữ giao diện), translate="no".
+ */
 const I18N_SKIP = 'script, style, textarea, code, .cell-code, [contenteditable="true"], [translate="no"]';
+/** Số chữ tối đa gửi lên backend mỗi lần. */
 const I18N_DISCOVER_BATCH = 300;
 
+/**
+ * Trạng thái dịch: lang = ngôn ngữ đang chọn; dict = chữ gốc (đã chuẩn hóa) → tiếng Đức; known = chữ gốc backend đã
+ * có (kể cả chưa dịch / bỏ qua) nên không gửi lại; queue / timer = chữ mới chờ gửi; texts = text node → { chữ gốc,
+ * chữ đã hiện }; attrs = phần tử → { thuộc tính: { chữ gốc, chữ đã hiện } }; observer = bộ theo dõi DOM.
+ */
 const i18n = {
   lang: (() => { try { return localStorage.getItem("fm_lang") === "de" ? "de" : "vi"; } catch { return "vi"; } })(),
-  dict: new Map(), // chữ gốc (đã chuẩn hóa) → tiếng Đức
-  known: new Set(), // chữ gốc backend đã có (kể cả chưa dịch / bỏ qua): không gửi lại
+  dict: new Map(),
+  known: new Set(),
   loaded: false,
   queue: new Set(),
   timer: 0,
-  texts: new WeakMap(), // text node → { src, out }
-  attrs: new WeakMap(), // element → { [attr]: { src, out } }
+  texts: new WeakMap(),
+  attrs: new WeakMap(),
   observer: null,
 };
 
@@ -29,7 +39,9 @@ const i18nNormalize = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 /** Chữ có ít nhất 2 chữ cái mới cần dịch (bỏ qua số tiền, ngày, ký hiệu…). */
 const i18nWorthy = (s) => /\p{L}[^]*\p{L}/u.test(s);
 
-// Tên loại / phạm vi có sẵn của hệ thống (FinanceSeeder, tiền xưởng / ship tự tạo): vẫn dịch như chữ giao diện.
+/**
+ * Tên loại / phạm vi có sẵn của hệ thống (FinanceSeeder, tiền xưởng / ship tự tạo): vẫn dịch như chữ giao diện.
+ */
 const I18N_BUILTIN_NAMES = new Set([
   "Bán hàng", "Thu khác", "Nguyên vật liệu", "Bao bì / đóng gói", "Vận chuyển", "Quảng cáo", "Phí dịch vụ",
   "Lương nhân viên", "Điện / nước / Internet", "Thuê mặt bằng", "Công cụ / thiết bị", "Chi khác",
@@ -46,7 +58,7 @@ function i18nIsUserName(norm) {
     .filter((name) => !I18N_BUILTIN_NAMES.has(name)));
   return i18n.userNames.has(norm);
 }
-// Danh sách tên được tải lại (reload) hoặc sửa tên thì dựng lại ở lần tra kế tiếp.
+/** Dữ liệu tải lại (reload) hoặc sửa tên thì bỏ danh sách tên người dùng, dựng lại ở lần tra kế tiếp. */
 onStoreChange(() => { i18n.userNames = null; });
 
 /** "Trang 2 / 5" → { key: "Trang {0} / {1}", nums: ["2", "5"] }. */
@@ -77,6 +89,7 @@ function i18nLookup(text, { lang = i18n.lang, discover = true } = {}) {
   return de ? i18nFill(de, nums) : null;
 }
 
+/** Đưa chữ chưa có vào hàng chờ gửi backend; gom trong 2 giây rồi gửi một lần (chữ quá dài thì bỏ). */
 function i18nDiscover(key) {
   if (i18n.known.has(key) || i18n.queue.has(key) || key.length > 1000) return;
   i18n.queue.add(key);
@@ -84,8 +97,12 @@ function i18nDiscover(key) {
   i18n.timer = setTimeout(i18nFlush, 2000);
 }
 
+/**
+ * Gửi các chữ đang chờ lên backend (tối đa 300 chữ). Chỉ gửi sau khi đã tải xong từ điển, để không gửi lại chữ
+ * backend đã có; gửi lỗi thì bỏ đánh dấu để lần sau gửi lại.
+ */
 async function i18nFlush() {
-  if (!i18n.loaded) return; // chờ tải xong từ điển, tránh gửi lại chữ backend đã có
+  if (!i18n.loaded) return;
   const sources = [...i18n.queue].filter((x) => !i18n.known.has(x)).slice(0, I18N_DISCOVER_BATCH);
   i18n.queue.clear();
   if (!sources.length) return;
@@ -105,6 +122,7 @@ function i18nSetDictionary(rows) {
   i18n.loaded = true;
 }
 
+/** Tải từ điển từ backend (lỗi thì vẫn chạy, giữ tiếng Việt), dịch cả trang và gửi các chữ mới đã gom. */
 async function i18nLoad() {
   try {
     i18nSetDictionary(await api("/translations"));
@@ -118,11 +136,13 @@ async function i18nLoad() {
 
 // ---------------------------------------------------------------- Dịch trên trang
 
-/** Dịch một text node; nhớ chữ gốc để đổi ngôn ngữ qua lại không bị dịch chồng. */
+/**
+ * Dịch một text node; nhớ chữ gốc để đổi ngôn ngữ qua lại không bị dịch chồng: app vừa ghi chữ mới vào node thì đó
+ * là chữ gốc, còn đúng chữ mình đã dịch thì giữ chữ gốc cũ.
+ */
 function i18nText(node) {
   const cur = node.nodeValue;
   const rec = i18n.texts.get(node);
-  // App vừa ghi chữ mới vào node thì đó là chữ gốc; còn đúng chữ mình đã dịch thì giữ chữ gốc cũ.
   const src = rec && cur === rec.out ? rec.src : cur;
   const de = i18nLookup(src);
   const out = de == null ? src : src.match(/^\s*/)[0] + de + src.match(/\s*$/)[0];
@@ -130,6 +150,7 @@ function i18nText(node) {
   i18n.texts.set(node, { src, out });
 }
 
+/** Dịch một thuộc tính (placeholder, title, aria-label) của phần tử, nhớ chữ gốc giống i18nText. */
 function i18nAttr(el, name) {
   const cur = el.getAttribute(name);
   if (cur == null) return;
@@ -142,6 +163,7 @@ function i18nAttr(el, name) {
   i18n.attrs.set(el, recs);
 }
 
+/** Phần tử có nằm trong vùng không dịch không. */
 const i18nSkipped = (el) => Boolean(el?.closest?.(I18N_SKIP));
 
 /** Dịch mọi chữ trong `root` (kể cả chính nó). */
@@ -161,6 +183,7 @@ function i18nApply(root) {
   }
 }
 
+/** Dịch tiêu đề tab trình duyệt (nhớ tiêu đề gốc). */
 function i18nTitle() {
   const src = i18n.titleSrc ?? (i18n.titleSrc = document.title);
   document.title = i18nLookup(src) ?? src;
@@ -191,14 +214,20 @@ function setLang(lang) {
   emitStore();
 }
 
-// Nhãn biểu đồ (vẽ trên canvas, không phải chữ trên trang). Biểu đồ đặt `plugins.i18n: false` thì bỏ qua (ảnh trong PDF).
+/**
+ * Plugin Chart.js dịch nhãn biểu đồ (vẽ trên canvas, không phải chữ trên trang). Biểu đồ đặt `plugins.i18n: false`
+ * thì bỏ qua (ảnh trong PDF).
+ */
 if (typeof Chart !== "undefined") {
   Chart.register({
     id: "i18n",
+    /**
+     * Trước mỗi lần vẽ biểu đồ: dịch nhãn trục và tên các dãy số. Trang thay mảng nhãn mới (hoặc lần đầu) thì đó là
+     * nhãn gốc; còn là mảng mình đã dịch thì dùng nhãn gốc cũ.
+     */
     beforeUpdate(chart, args, opts) {
       if (opts === false || chart.options?.plugins?.i18n === false) return;
       const d = chart.data;
-      // Trang thay mảng nhãn mới (hoặc lần đầu) thì đó là nhãn gốc; còn là mảng mình đã dịch thì dùng nhãn gốc cũ.
       const src = chart.$i18n && d.labels === chart.$i18n.out && d.datasets.length === chart.$i18n.ds.length
         ? chart.$i18n
         : { labels: d.labels ? [...d.labels] : null, ds: d.datasets.map((x) => x.label) };

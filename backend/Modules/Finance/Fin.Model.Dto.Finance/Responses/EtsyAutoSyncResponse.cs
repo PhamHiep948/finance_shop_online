@@ -1,5 +1,10 @@
+// Trạng thái đồng bộ Etsy tự động trả về cho frontend.
 namespace Fin.Model.Dto.Finance.Responses
 {
+    /// <summary>
+    /// Trạng thái đồng bộ tự động: bật / tắt, chu kỳ, số ngày nhìn lại, lần chạy gần nhất, số đơn / tháng phí quảng cáo
+    /// đã nhập, lỗi gần nhất, đang chạy hay không, lần chạy tiếp theo, các chu kỳ cho chọn.
+    /// </summary>
     public sealed class EtsyAutoSyncResponse
     {
         public bool Enabled { get; set; }

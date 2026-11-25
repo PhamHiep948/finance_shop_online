@@ -1,8 +1,12 @@
+// Test lưu và hiển thị số tiền theo loại tiền đã chọn (USD / EUR).
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadScripts } = require("./load");
 
-// Tháng 10/2026: 1 EUR = 1.1634 USD. Backend trả số tiền đúng như đã nhập, kèm loại tiền.
+/**
+ * Nạp format.js và store.js, đặt tỷ giá tháng 10/2026 là 1 EUR = 1,1634 USD và loại tiền đang xem `ccy`. Backend trả số
+ * tiền đúng như đã nhập, kèm loại tiền.
+ */
 function setup(ccy = "EUR") {
   const x = loadScripts(["js/format.js", "js/store.js"], { api: async () => [] })(
     ["mapRow", "keepUnchangedMoney", "incomePayload", "expensePayload", "money", "store", "setRates"].map((n) =>
@@ -11,10 +15,12 @@ function setup(ccy = "EUR") {
   x.store.ccy = ccy;
   return x;
 }
+/** Một dòng khoản thu như backend trả về (mặc định 100 EUR, thuế 19%). */
 const apiRow = (o) => ({
   id: 1, date: "2026-10-12", description: "Lily", amount: 100, taxPercent: 19, amountAfterTax: 119, currencyCode: "EUR",
   unitPrice: null, itemTotal: null, discountAmount: 0, subtotal: null, shippingAmount: 0, taxAmount: 0, ...o,
 });
+/** FormData giả: get(tên) trả giá trị trong object. */
 const form = (o) => ({ get: (k) => (k in o ? o[k] : null) });
 
 test("khoản nhập bằng EUR: xem bằng EUR ra đúng số đã nhập, xem bằng USD quy theo tỷ giá ngày của khoản", () => {

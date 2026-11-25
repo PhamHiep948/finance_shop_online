@@ -1,6 +1,7 @@
+// Entity tỷ giá EUR → USD người dùng tự nhập cho một ngày.
 namespace Fin.Domain.Finance.Entities
 {
-    // A rate typed for one day; it wins over the month's rate for that day only.
+    /// <summary>Tỷ giá tự nhập cho một ngày; chỉ ngày đó dùng tỷ giá này thay cho tỷ giá của tháng.</summary>
     public sealed class FxDailyRate
     {
         public DateOnly Date { get; set; }

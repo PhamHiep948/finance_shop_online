@@ -1,10 +1,14 @@
 // Gọi API backend C#.
 // Khi trang được backend phục vụ (cổng 5000) thì dùng cùng origin; nếu mở bằng Live Server... thì gọi localhost:5000.
 // Có thể ghi đè bằng cách đặt window.FM_API_URL trước khi tải file này.
+
+/** Địa chỉ gốc của backend (xem giải thích ở đầu file). */
 const API_BASE = window.FM_API_URL
   || (location.protocol.startsWith("http") && location.port === "5000" ? location.origin : "http://localhost:5000");
 
+/** Lỗi khi gọi API: mã HTTP (0 = không kết nối được), câu báo lỗi và mã lỗi nghiệp vụ của backend. */
 class ApiError extends Error {
+  /** Tạo lỗi với mã HTTP, câu báo và mã lỗi. */
   constructor(status, message, code) {
     super(message);
     this.status = status;
@@ -12,7 +16,10 @@ class ApiError extends Error {
   }
 }
 
-/** `body` có thể là object (gửi JSON) hoặc FormData (upload file). */
+/**
+ * Gửi request tới /api/v1 + `path`. `body` có thể là object (gửi JSON) hoặc FormData (upload file).
+ * Mất kết nối thì ném ApiError mã 0; HTTP lỗi thì ném ApiError kèm câu báo lỗi lấy từ body.
+ */
 async function apiRequest(path, { method = "GET", body } = {}) {
   const isForm = body instanceof FormData;
   let res;

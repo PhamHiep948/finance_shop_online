@@ -1,3 +1,5 @@
+-- Tạo database finance và các bảng ban đầu bằng SQL (cách cũ, trước khi dùng Fin.Migration).
+-- Hiện nay nên dùng chương trình Fin.Migration để tạo / cập nhật database.
 CREATE DATABASE IF NOT EXISTS finance CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE finance;
 CREATE TABLE IF NOT EXISTS categories (

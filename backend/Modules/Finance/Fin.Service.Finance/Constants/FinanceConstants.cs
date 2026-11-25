@@ -1,5 +1,9 @@
+// Các hằng số dùng chung của tầng nghiệp vụ.
 namespace Fin.Service.Finance.Constants
 {
+    /// <summary>
+    /// Số ngày giữ trong thùng rác, cỡ trang mặc định / tối đa, độ dài tối đa của mô tả / tên, định dạng ngày và tháng.
+    /// </summary>
     public static class FinanceConstants
     {
         public const int TrashRetentionDays = 30;

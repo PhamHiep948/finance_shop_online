@@ -1,3 +1,6 @@
+/*
+ * Toàn bộ giao diện của web: biến màu, bố cục, bảng, form, panel, modal, biểu đồ, giao diện tối.
+ */
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Sacramento&display=swap");
 
 :root {
@@ -761,7 +764,7 @@ th.amount { text-align: left; }
 .cat-tone-6 { background: var(--color-neutral-200); color: var(--color-neutral-800); }
 .cat-tone-7 { background: var(--color-accent-100); color: var(--color-accent-900); }
 
-/* Category and region/scope values in record tables are labels, not highlighted badges. */
+/* Loại, khu vực / phạm vi trong bảng khoản thu chi là nhãn chữ, không phải huy hiệu nổi bật. */
 .badge.record-list-label {
   background: transparent;
   border-color: transparent;
@@ -903,6 +906,49 @@ th.amount { text-align: left; }
 .donut-legend-side { flex: 1; display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
 .donut-legend-side div { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--text-secondary); }
 .donut-legend-side b { color: var(--text-primary); font-weight: 650; }
+
+/* ---- Báo cáo: bấm số liệu mở danh sách khoản thu / chi tương ứng ở tab mới */
+.rpt-kpi.is-link { display: block; color: inherit; text-decoration: none; cursor: pointer; transition: border-color .12s, box-shadow .12s; }
+.rpt-kpi.is-link:hover { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(99, 102, 241, .10); }
+.rpt-kpi.is-link:hover .rpt-kpi-value { color: var(--primary); }
+.donut-legend-side .rpt-legend-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--text-secondary); text-decoration: none; }
+.donut-legend-side a.rpt-legend-row:hover, .donut-legend-side a.rpt-legend-row:hover b { color: var(--primary); }
+.rpt-kpi-both { position: relative; }
+.rpt-kpi-cover { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+.rpt-kpi-links { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+/* ---- Trang Thu & chi: 2 tab con Khoản thu / Khoản chi */
+.ledger-tabs { display: flex; gap: 6px; margin-bottom: 14px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); width: fit-content; }
+.ledger-tab {
+  display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--text-secondary); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.ledger-tab:hover { color: var(--text-primary); }
+.ledger-tab.on { background: var(--primary); color: #fff; }
+.ledger-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: rgba(15, 23, 42, .08); font-size: 12px; text-align: center; }
+.ledger-tab.on .ledger-count { background: rgba(255, 255, 255, .22); }
+.rpt-kpi-links a {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px;
+  font-size: 12px; color: var(--text-secondary); text-decoration: none; background: var(--surface);
+}
+.rpt-kpi-links a:hover { border-color: var(--primary); color: var(--primary); }
+.rpt-row-link { color: inherit; text-decoration: none; }
+.rpt-row-link:hover { color: var(--primary); text-decoration: underline; }
+
+/* ---- Báo cáo: cửa sổ xuất Excel tùy chọn */
+.xls-modal { width: min(760px, calc(100vw - 32px)); max-width: none; }
+.xls-body { max-height: 64vh; overflow: auto; padding-right: 4px; }
+.xls-sec { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.xls-sec:last-child { border-bottom: 0; }
+.xls-sec[hidden] { display: none; }
+.xls-range { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.xls-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.xls-quick .rpt-seg-btn { border: 1px solid var(--border-input); border-radius: 8px; }
+.xls-note { margin-top: 8px; font-size: 12px; }
+.xls-links { display: inline-flex; gap: 10px; }
+.xls-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 14px; }
+.xls-modal .rpt-pick-item input { width: 16px; height: 16px; flex: none; padding: 0; margin: 0; accent-color: var(--primary); }
+.xls-modal .rpt-pick-item span { font-size: 13px; font-weight: 400; color: var(--text-primary); }
 .rpt-table { min-width: 0 !important; }
 .rpt-table td, .rpt-table th { font-size: 12px; padding: 11px 16px; }
 .rpt-files .card-head { color: var(--text-secondary); }
@@ -1663,7 +1709,7 @@ td:has(.cell-product-name) {
   letter-spacing: 0.03em;
 }
 
-/* Empty state trong table */
+/* Trạng thái trống trong bảng */
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -1696,7 +1742,7 @@ td:has(.cell-product-name) {
   color: var(--text-secondary);
 }
 
-/* ─── RecordForm improvements ─── */
+/* ─── Form khoản thu chi: tinh chỉnh ─── */
 .section-toggle-btn {
   width: 28px; height: 28px;
   border: 1px solid var(--border);
@@ -1737,7 +1783,7 @@ td:has(.cell-product-name) {
 .attach-drop-inner b { color: var(--primary); font-weight: 600; }
 .attach-drop-inner small { font-size: 11px; }
 
-/* ─── Inline tab bars with actions ─── */
+/* ─── Thanh tab kèm nút thao tác ─── */
 .import-tabs-bar,
 .profile-tabs-bar,
 .rpt-actions-bar {
@@ -1861,7 +1907,7 @@ td:has(.cell-product-name) {
 .modal-confirm .modal-actions { justify-content: center; gap: 10px; margin-top: 20px; }
 .modal-confirm .btn.danger { min-width: 140px; }
 
-/* ─── Dashboard recent table ─── */
+/* ─── Bảng giao dịch gần đây ở Tổng quan ─── */
 .dash-tx-name {
   font-weight: 500;
   font-size: 13px;
@@ -1873,7 +1919,7 @@ td:has(.cell-product-name) {
   white-space: nowrap;
 }
 
-/* ─── Audit page ─── */
+/* ─── Trang Lịch sử ─── */
 .user-initials,
 .audit-avatar {
   width: 32px; height: 32px;
@@ -1901,7 +1947,7 @@ td:has(.cell-product-name) {
   border-bottom: 2px solid #C7D2FE;
 }
 
-/* ─── Reports — Cat detail card ─── */
+/* ─── Báo cáo: thẻ chi tiết theo loại ─── */
 
 .cat-detail-card { display: flex; flex-direction: column; }
 
@@ -1989,7 +2035,7 @@ td:has(.cell-product-name) {
   min-width: 4px;
 }
 
-/* ─── Record toolbar — Uniform control spacing ─── */
+/* ─── Thanh công cụ danh sách: khoảng cách đều giữa các nút ─── */
 .record-toolbar {
   --toolbar-control-height: 40px;
   --toolbar-control-padding-x: 12px;
@@ -2002,7 +2048,7 @@ td:has(.cell-product-name) {
   padding-inline: var(--toolbar-control-padding-x);
 }
 
-/* ─── Record form — Add / edit polish ─── */
+/* ─── Form thêm / sửa: tinh chỉnh ─── */
 .record-form-window {
   width: min(720px, calc(100vw - 32px));
   padding: 24px 26px 0;
@@ -2180,7 +2226,7 @@ td:has(.cell-product-name) {
 }
 
 /* =============================================================
-   LAYOUT — Sidebar + Workspace
+   BỐ CỤC — Thanh bên + vùng làm việc
    ============================================================= */
 
 :root {
@@ -2194,7 +2240,7 @@ td:has(.cell-product-name) {
   --sb-active-dot: #2563EB;
 }
 
-/* Sidebar */
+/* Thanh bên */
 .sidebar-new {
   position: fixed;
   top: 0; left: 0;
@@ -2208,7 +2254,7 @@ td:has(.cell-product-name) {
   overflow-y: auto;
 }
 
-/* Brand */
+/* Logo và tên shop */
 .sb-brand {
   display: flex;
   align-items: center;
@@ -2375,7 +2421,7 @@ html[data-theme="dark"] .brand-exact-dark {
   box-shadow: 0 0 0 2px rgba(184, 115, 122, 0.2);
 }
 
-/* Nav */
+/* Menu */
 .nav-new {
   flex: 1;
   padding: 16px 12px 12px;
@@ -2458,7 +2504,7 @@ html[data-theme="dark"] .brand-exact-dark {
   display: none !important;
 }
 
-/* Sidebar footer */
+/* Chân thanh bên */
 .sidebar-foot-new {
   padding: 14px 12px 18px;
   border-top: 1px solid var(--sb-border);
@@ -2567,7 +2613,7 @@ html[data-theme="dark"] .brand-exact-dark {
   margin: 3px 0;
 }
 
-/* Workspace */
+/* Vùng làm việc */
 .workspace-new {
   margin-left: var(--sb-w);
   min-height: 100vh;
@@ -2797,12 +2843,12 @@ html[data-theme="dark"] .brand-exact-dark {
   background: #DBEAFE;
 }
 
-/* Override old layout */
+/* Ghi đè bố cục cũ */
 body.app .sidebar { display: none !important; }
 body.app .workspace { display: none !important; }
 
 /* =============================================================
-   DASHBOARD STYLES — ds-* prefix
+   TRANG TỔNG QUAN — class bắt đầu bằng ds-
    ============================================================= */
 
 .ds-root {
@@ -2813,7 +2859,7 @@ body.app .workspace { display: none !important; }
   max-width: 1360px;
 }
 
-/* Header */
+/* Đầu trang */
 .ds-header {
   display: flex;
   align-items: flex-start;
@@ -2850,7 +2896,7 @@ body.app .workspace { display: none !important; }
   flex-wrap: wrap;
 }
 
-/* Range pills */
+/* Nút chọn khoảng thời gian */
 .ds-range-group {
   display: flex;
   align-items: center;
@@ -2876,7 +2922,7 @@ body.app .workspace { display: none !important; }
 .ds-range-pill:hover { color: #374151; }
 .ds-range-pill.active { background: #fff; color: #111827; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
 
-/* Currency select */
+/* Ô chọn loại tiền */
 .ds-ccy-select {
   height: 34px !important;
   padding: 0 10px !important;
@@ -2889,7 +2935,7 @@ body.app .workspace { display: none !important; }
   min-width: 90px;
 }
 
-/* Export btn */
+/* Nút xuất */
 .ds-export-btn {
   display: inline-flex;
   align-items: center;
@@ -2909,7 +2955,7 @@ body.app .workspace { display: none !important; }
 .ds-export-btn:hover { background: #1E40AF; }
 .ds-export-btn svg { width: 14px; height: 14px; }
 
-/* Tabs */
+/* Tab */
 .ds-tabs {
   display: flex;
   align-items: center;
@@ -2942,7 +2988,7 @@ body.app .workspace { display: none !important; }
   white-space: nowrap;
 }
 
-/* KPI row */
+/* Hàng ô tổng */
 .ds-kpi-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -2984,7 +3030,7 @@ body.app .workspace { display: none !important; }
   margin: 0;
 }
 
-/* Grid layout */
+/* Bố cục lưới */
 .ds-grid {
   display: grid;
   grid-template-columns: 1fr 380px;
@@ -2992,7 +3038,7 @@ body.app .workspace { display: none !important; }
   align-items: start;
 }
 
-/* Cards */
+/* Thẻ */
 .ds-card {
   background: #fff;
   border: 1px solid #E5E7EB;
@@ -3023,7 +3069,7 @@ body.app .workspace { display: none !important; }
   margin: 3px 0 0;
 }
 
-/* Legend */
+/* Chú giải */
 .ds-legend {
   display: flex;
   gap: 12px;
@@ -3042,17 +3088,17 @@ body.app .workspace { display: none !important; }
   flex-shrink: 0;
 }
 
-/* Chart area */
+/* Vùng biểu đồ */
 .ds-chart-area { height: 240px; }
 
-/* Side column */
+/* Cột bên */
 .ds-side-col {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-/* Donut card */
+/* Thẻ biểu đồ tròn */
 .ds-donut-card { padding: 16px 18px; }
 
 .ds-donut-wrap {
@@ -3090,7 +3136,7 @@ body.app .workspace { display: none !important; }
   color: #9CA3AF;
 }
 
-/* Channel list */
+/* Danh sách kênh bán */
 .ds-channel-list {
   list-style: none;
   padding: 0;
@@ -3134,7 +3180,7 @@ body.app .workspace { display: none !important; }
   text-align: right;
 }
 
-/* SKU card */
+/* Thẻ sản phẩm bán chạy */
 .ds-sku-card { padding: 16px 18px; }
 
 .ds-sku-list {
@@ -3199,7 +3245,7 @@ body.app .workspace { display: none !important; }
   font-size: 13px;
 }
 
-/* Main column */
+/* Cột chính */
 .ds-main-col {
   display: flex;
   flex-direction: column;
@@ -3207,7 +3253,7 @@ body.app .workspace { display: none !important; }
   min-width: 0;
 }
 
-/* Card Link Button */
+/* Nút liên kết trong thẻ */
 .ds-card-link-btn {
   display: inline-flex;
   align-items: center;
@@ -3228,7 +3274,7 @@ body.app .workspace { display: none !important; }
   color: #1D4ED8;
 }
 
-/* Recent Transactions Card */
+/* Thẻ giao dịch gần đây */
 .ds-recent-card {
   padding: 16px 18px;
 }
@@ -3340,7 +3386,7 @@ body.app .workspace { display: none !important; }
   color: #DC2626;
 }
 
-/* By-channel detail */
+/* Chi tiết theo kênh bán */
 .ds-channel-detail {
   list-style: none;
   padding: 0; margin: 0;
@@ -3361,7 +3407,7 @@ body.app .workspace { display: none !important; }
 
 .ds-channel-bar-lg { height: 6px; }
 
-/* Responsive */
+/* Màn hình nhỏ */
 @media (max-width: 1100px) {
   .ds-grid { grid-template-columns: 1fr; }
   .ds-side-col { flex-direction: row; flex-wrap: wrap; }
@@ -3387,7 +3433,7 @@ body.app .workspace { display: none !important; }
 }
 
 /* =============================================================
-   UNIFIED APP SURFACE — shared visual language for every page
+   GIAO DIỆN CHUNG — cùng một phong cách cho mọi trang
    ============================================================= */
 
 :root {
@@ -3566,7 +3612,7 @@ input:focus, select:focus, textarea:focus {
   .form-window-body { padding-inline: 16px; }
 }
 
-/* Dark theme — toggled from the topbar and shared by every page. */
+/* Giao diện tối — bật ở thanh trên cùng, dùng chung cho mọi trang. */
 html[data-theme="dark"] {
   color-scheme: dark;
   --background: #0F172A;
@@ -3802,7 +3848,7 @@ html[data-theme="dark"] .cat-progress-track { background: #293548; }
   .page { padding: 16px; }
 }
 
-/* Login — warm handmade image paired with the same UI language as the app. */
+/* Đăng nhập — ảnh thủ công ấm áp, cùng phong cách giao diện với app. */
 body.login-mode,
 html[data-theme="dark"] body.login-mode { background: #E9E4E1; }
 
@@ -4084,7 +4130,7 @@ html[data-theme="dark"] body.login-mode { background: #E9E4E1; }
   border-radius: 4px;
 }
 
-/* Specificity fix for submit button to permanently prevent color clash */
+/* Tăng độ ưu tiên cho nút gửi để không bao giờ bị lẫn màu */
 .login-panel .btn.primary.login-submit,
 .btn.primary.login-submit,
 .login-submit {
@@ -4136,7 +4182,7 @@ html[data-theme="dark"] body.login-mode { background: #E9E4E1; }
   border-top-color: #FFFFFF;
 }
 
-/* Quick Demo Selector */
+/* Chọn nhanh tài khoản demo */
 .login-quick-demo {
   margin-top: 22px;
   padding: 13px 14px;
@@ -4226,7 +4272,7 @@ html[data-theme="dark"] body.login-mode { background: #E9E4E1; }
   font-weight: 600;
 }
 
-/* Legal Footer */
+/* Chân trang pháp lý */
 .login-legal {
   display: flex;
   justify-content: center;
@@ -4259,7 +4305,7 @@ html[data-theme="dark"] body.login-mode { background: #E9E4E1; }
   color: #AFA19F;
 }
 
-/* Hero Section */
+/* Phần giới thiệu lớn */
 .login-hero {
   order: 2;
   min-height: calc(100dvh - 32px);
@@ -5110,6 +5156,10 @@ html[data-theme="dark"] .gm-cat-chip.on { background: rgba(99, 102, 241, .16); c
   padding: 14px 16px; border-top: 1px solid var(--border); background: var(--background);
 }
 .record-filters .rpt-select { min-width: 180px; }
+.record-filters .rpt-pick-panel { left: 0; right: auto; }
+.record-filters .rpt-pick-item input { width: 16px; height: 16px; flex: none; padding: 0; margin: 0; accent-color: var(--primary); }
+.rpt-pick-item.is-off { opacity: .5; cursor: default; }
+.rpt-pick-empty { display: block; font-size: 12.5px; line-height: 1.5; }
 .rpt-select.is-active, .rpt-range.is-active { border-color: var(--primary); }
 html[data-theme="dark"] .record-filters { background: #0F172A; }
 .date-field .date-text { width: 104px; flex: none; }

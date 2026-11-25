@@ -1,6 +1,9 @@
+// Một sản phẩm Etsy đọc từ API.
 namespace Fin.Infrastructure.Finance.Models
 {
-    // Views and Favorites are lifetime counts: Etsy does not give them per period.
+    /// <summary>
+    /// Sản phẩm Etsy. Views và Favorites là số tích lũy từ khi đăng: Etsy không cho số theo khoảng thời gian.
+    /// </summary>
     public sealed record EtsyListing(
         long ListingId,
         string Title,

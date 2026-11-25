@@ -1,13 +1,228 @@
-// Trang Báo cáo (#/reports).
+// Trang Báo cáo (#/reports): thu chi theo kỳ, lọc theo loại / nhóm, biểu đồ, xuất Excel / PDF.
+/** Trang Báo cáo; `charts` = biểu đồ đang vẽ, `report` = số liệu đang hiện (dùng khi xuất file). */
 const ReportsPage = {
   state: null,
   charts: [],
 
+  /**
+   * Trạng thái ban đầu: kỳ, loại khoản, nguồn; sel = id các loại thu / chi đang chọn (rỗng = tất cả); group = id nhóm
+   * đang áp dụng. Biểu đồ chỉ chạy hiệu ứng lần đầu vào trang; đổi bộ lọc sau đó vẽ ngay, không nhấp nháy.
+   */
   init() {
-    // sel: id các loại thu / loại chi đang chọn (rỗng = tất cả); group: id nhóm đang áp dụng.
-    this.state = { range: null, kind: "ALL", src: "", sel: [], group: "", pickOpen: false, groupsOpen: false };
-    // Biểu đồ chỉ chạy hiệu ứng lần đầu vào trang; đổi bộ lọc sau đó vẽ ngay, không nhấp nháy.
+    this.state = { range: null, kind: "ALL", src: "", sel: [], group: "", pickOpen: false, groupsOpen: false, xlsOpen: false };
+    this.cur = { from: "", to: "" };
     this.calm = false;
+  },
+
+  /**
+   * Lọc khoản thu / chi theo kỳ `from`–`to` và các bộ lọc đang chọn (loại giao dịch, nguồn, loại / nhóm loại). Đã chọn
+   * loại (hoặc nhóm) thì chỉ giữ các khoản thuộc những loại đó, ở cả phía thu và chi. Trả về { inc, exp, report } —
+   * `report` là số liệu dùng cho trang và cho xuất Excel / PDF.
+   */
+  build(from, to) {
+    const s = this.state;
+    let inc = store.incomes.filter((x) => inRange(x.incomeDate, from, to));
+    let exp = store.expenses.filter((x) => inRange(x.expenseDate, from, to));
+    if (s.src) {
+      inc = inc.filter((x) => x.source === s.src);
+      exp = exp.filter((x) => x.source === s.src);
+    }
+    if (s.kind === "INCOME") exp = [];
+    if (s.kind === "EXPENSE") inc = [];
+    const sel = new Set(s.sel);
+    if (sel.size) {
+      inc = inc.filter((x) => sel.has(x.categoryId));
+      exp = exp.filter((x) => sel.has(x.categoryId));
+    }
+    const kindLabel = { ALL: "Tất cả giao dịch", INCOME: "Chỉ khoản thu", EXPENSE: "Chỉ khoản chi" }[s.kind];
+    const group = CATEGORY_GROUPS.find((g) => String(g.id) === String(s.group));
+    const selNames = [...INCOME_CATEGORIES, ...EXPENSE_CATEGORIES].filter((c) => sel.has(c.id)).map((c) => c.name);
+    const catLabel = group ? `Nhóm: ${group.name}` : selNames.length ? `Loại: ${selNames.join(", ")}` : "";
+    const report = reportData({
+      from, to, ccy: store.ccy, inc, exp,
+      filterLabel: [kindLabel, catLabel, s.src ? `Nguồn: ${sourceLabel(s.src)}` : ""].filter(Boolean).join(" · "),
+      filter: { kind: s.kind, group: group?.name || "", cats: group ? [] : selNames, src: s.src || "" },
+    });
+    return { inc, exp, report };
+  },
+
+  /**
+   * Địa chỉ trang Khoản thu (`kind` = "INCOME") hoặc Khoản chi kèm đúng bộ lọc đang xem: kỳ, nguồn và các loại đang
+   * chọn thuộc phía đó; truyền `catIds` thì lọc riêng các loại này ("none" = chưa phân nhóm). Trả về "" khi bộ lọc
+   * đang bỏ hẳn phía đó (không có gì để mở).
+   */
+  drillHref(kind, catIds) {
+    const s = this.state;
+    if ((kind === "INCOME" && s.kind === "EXPENSE") || (kind === "EXPENSE" && s.kind === "INCOME")) return "";
+    let ids = catIds;
+    if (!ids && s.sel.length) {
+      const own = (kind === "INCOME" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => c.id);
+      ids = s.sel.filter((id) => own.includes(id));
+      if (!ids.length) return "";
+    }
+    const p = new URLSearchParams();
+    if (this.cur.from) p.set("from", this.cur.from);
+    if (this.cur.to) p.set("to", this.cur.to);
+    if (s.src) p.set("src", s.src);
+    if (ids?.length) p.set("cats", ids.join(","));
+    return `#/${kind === "INCOME" ? "incomes" : "expenses"}?${p}`;
+  },
+
+  /**
+   * Bọc `inner` thành link mở tab mới tới trang Khoản thu / chi tương ứng (`href` từ drillHref); `href` rỗng thì trả
+   * về thẻ thường. `cls` là class của thẻ.
+   */
+  drillTag(href, cls, inner, title) {
+    return href
+      ? `<a class="${cls} is-link" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(title)}">${inner}</a>`
+      : `<div class="${cls}">${inner}</div>`;
+  },
+
+  /**
+   * Ô tổng liên quan cả thu lẫn chi (lợi nhuận ròng, số giao dịch): bấm vào ô mở 1 tab mới tới trang Thu & chi — trong
+   * đó có 2 tab con Khoản thu / Khoản chi cùng bộ lọc đang xem (trình duyệt chỉ cho mở 1 tab mỗi lần bấm nên không mở
+   * 2 tab riêng). Trong ô có thêm 2 nút mở riêng từng trang. Bộ lọc đang bỏ hẳn một phía thì ô mở thẳng phía còn lại.
+   */
+  drillBothHtml(label, value) {
+    const inner = `
+      <div class="rpt-kpi-label">${esc(label)}</div>
+      <div class="rpt-kpi-value num">${esc(value)}</div>`;
+    const links = [["INCOME", "Khoản thu"], ["EXPENSE", "Khoản chi"]]
+      .map(([kind, name]) => [this.drillHref(kind), name])
+      .filter(([href]) => href);
+    if (links.length < 2) return this.drillTag(links[0]?.[0] || "", "card rpt-kpi", inner, `Mở danh sách ${links[0]?.[1].toLowerCase() || ""} theo bộ lọc này ở tab mới`);
+    const params = new URLSearchParams(links[0][0].split("?")[1]);
+    const cats = [...new Set(links.flatMap(([href]) => (new URLSearchParams(href.split("?")[1]).get("cats") || "").split(",").filter(Boolean)))];
+    if (cats.length) params.set("cats", cats.join(","));
+    params.set("tab", "inc");
+    return `
+      <div class="card rpt-kpi is-link rpt-kpi-both">
+        <a class="rpt-kpi-cover" href="${esc(`#/ledger?${params}`)}" target="_blank" rel="noopener" title="Mở khoản thu và khoản chi theo bộ lọc này ở tab mới" aria-label="${esc(label)}"></a>
+        ${inner}
+        <div class="rpt-kpi-links">
+          ${links.map(([href, name]) => `<a href="${esc(href)}" target="_blank" rel="noopener" title="Chỉ mở ${name.toLowerCase()}">${name} ${icon("external-link", 12)}</a>`).join("")}
+        </div>
+      </div>`;
+  },
+
+  /** Lựa chọn xuất Excel lần trước (sheet, cột) nhớ ở trình duyệt; chưa có thì đủ sheet và các cột chính. */
+  xlsPrefs() {
+    try {
+      const v = JSON.parse(localStorage.getItem("fm_report_excel") || "null");
+      if (v && Array.isArray(v.sheets) && Array.isArray(v.incCols) && Array.isArray(v.expCols)) return v;
+    } catch (e) {
+      console.warn(e);
+    }
+    return { sheets: EXCEL_SHEETS.map(([k]) => k), incCols: excelDefaultCols(EXCEL_INCOME_COLS), expCols: excelDefaultCols(EXCEL_EXPENSE_COLS) };
+  },
+
+  /**
+   * Cửa sổ xuất Excel tùy chọn: khoảng ngày (gõ hoặc chọn nhanh), các sheet cần xuất, các cột của sheet Khoản thu /
+   * Khoản chi (ẩn khi bỏ sheet đó). Các bộ lọc khác lấy theo trang Báo cáo đang chọn. Tick chỉ đổi trên form, đọc lúc
+   * bấm Xuất nên không vẽ lại trang.
+   */
+  xlsModalHtml() {
+    if (!this.state.xlsOpen) return "";
+    const p = this.xlsPrefs();
+    const item = (name, value, label, on) => `
+      <label class="rpt-pick-item"><input type="checkbox" name="${name}" value="${value}"${on ? " checked" : ""} /> <span>${esc(label)}</span></label>`;
+    const colSec = (sheet, name, title, defs, picked) => `
+      <section class="xls-sec" data-xls-sec="${sheet}"${p.sheets.includes(sheet) ? "" : " hidden"}>
+        <div class="rpt-pick-head"><b>${title}</b>
+          <span class="xls-links">
+            <button type="button" class="link-btn" data-action="xls-cols" data-sheet="${sheet}" data-mode="all">Chọn hết</button>
+            <button type="button" class="link-btn" data-action="xls-cols" data-sheet="${sheet}" data-mode="default">Mặc định</button>
+            <button type="button" class="link-btn" data-action="xls-cols" data-sheet="${sheet}" data-mode="none">Bỏ hết</button>
+          </span>
+        </div>
+        <div class="xls-grid">${defs.map((c) => item(name, c.key, c.header, picked.includes(c.key))).join("")}</div>
+      </section>`;
+    const quick = [["view", "Theo kỳ đang xem"], ["month", "Tháng này"], ["prev", "Tháng trước"], ["year", "Năm nay"], ["all", "Toàn bộ"]];
+    return `
+      <div class="modal-back open">
+        <form class="modal xls-modal" data-form="xls">
+          <div class="gm2-head">
+            <h3>${icon("file-spreadsheet", 17)} Xuất Excel tùy chọn</h3>
+            <button class="icon-ghost" type="button" aria-label="Đóng" data-action="xls-close">${icon("x")}</button>
+          </div>
+          <div class="xls-body">
+            <section class="xls-sec">
+              <div class="rpt-pick-head"><b>Thời gian</b></div>
+              <div class="xls-range">
+                <div class="rpt-range">
+                  ${dateFieldHtml("xls-from", this.cur.from, 'name="from"', "Từ ngày")}
+                  <span class="rpt-range-sep">→</span>
+                  ${dateFieldHtml("xls-to", this.cur.to, 'name="to"', "Đến ngày")}
+                </div>
+                <div class="xls-quick">${quick.map(([k, l]) => `<button type="button" class="rpt-seg-btn" data-action="xls-range" data-range="${k}">${l}</button>`).join("")}</div>
+              </div>
+              <p class="muted xls-note">Bộ lọc khác theo trang Báo cáo: ${esc(this.report?.filterLabel || "")}</p>
+            </section>
+            <section class="xls-sec">
+              <div class="rpt-pick-head"><b>Sheet</b></div>
+              <div class="xls-grid">${EXCEL_SHEETS.map(([k, l]) => item("sheet", k, l, p.sheets.includes(k))).join("")}</div>
+            </section>
+            ${colSec("inc", "incCol", "Cột sheet Khoản thu", EXCEL_INCOME_COLS, p.incCols)}
+            ${colSec("exp", "expCol", "Cột sheet Khoản chi", EXCEL_EXPENSE_COLS, p.expCols)}
+          </div>
+          <div class="modal-actions">
+            <button class="btn secondary" type="button" data-action="xls-close">Hủy</button>
+            <button class="btn primary" type="submit">${icon("file-spreadsheet", 15)} <span>Xuất Excel</span></button>
+          </div>
+        </form>
+      </div>`;
+  },
+
+  /** Đặt khoảng ngày trong cửa sổ xuất Excel theo nút chọn nhanh `key` (cả ô gõ dd/mm/yyyy và ô ngày ẩn). */
+  setXlsRange(root, key) {
+    const now = new Date();
+    const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const ranges = {
+      view: [this.cur.from, this.cur.to],
+      month: [`${ym(now)}-01`, lastDayOfMonth(ym(now))],
+      prev: [`${ym(prev)}-01`, lastDayOfMonth(ym(prev))],
+      year: [`${now.getFullYear()}-01-01`, `${now.getFullYear()}-12-31`],
+      all: [this.cur.spanFrom, this.cur.spanTo],
+    };
+    const [from, to] = ranges[key] || ranges.view;
+    [["from", from], ["to", to]].forEach(([name, iso]) => {
+      const native = root.querySelector(`.xls-modal input[name="${name}"]`);
+      if (!native) return;
+      native.value = iso || "";
+      native.closest(".date-field").querySelector(".date-text").value = dmy(iso || "");
+    });
+  },
+
+  /**
+   * Xuất Excel theo cửa sổ tùy chọn: kiểm tra khoảng ngày và sheet, nhớ lựa chọn cho lần sau, lọc lại số liệu theo
+   * khoảng ngày đã chọn rồi tải file; xong thì đóng cửa sổ.
+   */
+  async exportCustom(root, form) {
+    const fd = new FormData(form);
+    const from = String(fd.get("from") || "");
+    const to = String(fd.get("to") || "");
+    if (from && to && from > to) { toast("Từ ngày phải trước hoặc bằng đến ngày."); return; }
+    const opts = { sheets: fd.getAll("sheet").map(String), incCols: fd.getAll("incCol").map(String), expCols: fd.getAll("expCol").map(String) };
+    if (!opts.sheets.length) { toast("Chọn ít nhất một sheet để xuất."); return; }
+    try { localStorage.setItem("fm_report_excel", JSON.stringify(opts)); } catch (e) { console.warn(e); }
+    const { report } = this.build(from, to);
+    if (!report.inc.length && !report.exp.length) { toast("Không có dữ liệu trong khoảng ngày đã chọn để xuất."); return; }
+    const btn = form.querySelector('[type="submit"]');
+    const label = btn.querySelector("span");
+    btn.disabled = true;
+    label.textContent = "Đang xuất…";
+    try {
+      await exportReportExcel(report, opts);
+      toast("Đã xuất báo cáo Excel");
+      this.state.xlsOpen = false;
+      this.render(root);
+    } catch (e) {
+      console.error(e);
+      toast(e.message || "Xuất báo cáo thất bại");
+      btn.disabled = false;
+      label.textContent = "Xuất Excel";
+    }
   },
 
   /**
@@ -35,11 +250,15 @@ const ReportsPage = {
     panel.querySelector("#rpt-new-group").value = draftName;
   },
 
+  /** Hủy các biểu đồ đang vẽ. */
   destroy() {
     this.charts.forEach((c) => c.destroy());
     this.charts = [];
   },
 
+  /**
+   * Xuất báo cáo đang xem ra PDF hoặc Excel (theo nút bấm); không có dữ liệu thì báo; nút hiện "Đang xuất…" trong lúc chờ.
+   */
   async exportReport(btn) {
     const r = this.report;
     if (!r || (!r.inc.length && !r.exp.length)) {
@@ -164,15 +383,20 @@ const ReportsPage = {
     await updateGroup(g.id, { categoryIds });
   },
 
+  /**
+   * Thêm / bỏ một loại khỏi nhóm. Nhóm đang áp dụng trong bộ lọc thì cập nhật luôn danh sách loại đang chọn.
+   */
   async toggleGroupCat(groupId, catId, checked) {
     const g = CATEGORY_GROUPS.find((x) => x.id === groupId);
     if (!g) return;
     const categoryIds = checked ? [...new Set([...g.categoryIds, catId])] : g.categoryIds.filter((x) => x !== catId);
-    // Nhóm đang áp dụng trong bộ lọc thì cập nhật luôn danh sách loại đang chọn.
     if (String(this.state.group) === String(groupId)) this.state.sel = categoryIds;
     await updateGroup(groupId, { categoryIds });
   },
 
+  /**
+   * Hỏi xác nhận rồi xóa nhóm (các loại trong nhóm không bị ảnh hưởng); nhóm đang áp dụng thì bỏ áp dụng.
+   */
   deleteGroup(id) {
     const g = CATEGORY_GROUPS.find((x) => x.id === id);
     openConfirm(`Xóa nhóm "${g?.name}"? Các loại thu / chi trong nhóm không bị ảnh hưởng.`, async () => {
@@ -181,6 +405,7 @@ const ReportsPage = {
     }, { title: "Xóa nhóm" });
   },
 
+  /** Lưu các loại đang chọn thành một nhóm mới với tên vừa gõ. */
   async saveSelectionAsGroup(root) {
     const s = this.state;
     const input = root.querySelector("#rpt-new-group");
@@ -195,10 +420,18 @@ const ReportsPage = {
     }
   },
 
+  /**
+   * Vẽ trang. Đã chọn loại (hoặc nhóm) thì chỉ giữ các khoản thuộc những loại đó, ở cả phía thu và chi; số liệu dùng
+   * cho xuất Excel / PDF lấy đúng theo bộ lọc này. Vẽ lại vẫn giữ chỗ đang cuộn trong cửa sổ nhóm và trên trang; khung
+   * chọn loại không được tràn mép phải màn hình (dịch sang trái, chừa lề 16px). Sự kiện: bấm ra ngoài khung chọn loại
+   * thì đóng và áp dụng; trong khung đang mở chỉ cập nhật khung; tìm nhóm / loại trong cửa sổ nhóm chỉ ẩn hiện, không
+   * vẽ lại (giữ con trỏ trong ô tìm).
+   */
   render(root) {
     this.destroy();
     const s = this.state;
     const { incomes, expenses, ccy } = store;
+    const sel = new Set(s.sel);
     const colors = CHART_PALETTE;
 
     const allMonths = [...new Set([...incomes.map((x) => x.incomeDate), ...expenses.map((x) => x.expenseDate)].filter(Boolean).map((d) => d.slice(0, 7)))].sort();
@@ -207,30 +440,9 @@ const ReportsPage = {
     const from = s.range ? s.range.from : spanFrom;
     const to = s.range ? s.range.to : spanTo;
 
-    let inc = incomes.filter((x) => inRange(x.incomeDate, from, to));
-    let exp = expenses.filter((x) => inRange(x.expenseDate, from, to));
-    if (s.src) {
-      inc = inc.filter((x) => x.source === s.src);
-      exp = exp.filter((x) => x.source === s.src);
-    }
-    if (s.kind === "INCOME") exp = [];
-    if (s.kind === "EXPENSE") inc = [];
-    // Đã chọn loại (hoặc nhóm) thì chỉ giữ các khoản thuộc những loại đó, ở cả phía thu và phía chi.
-    const sel = new Set(s.sel);
-    if (sel.size) {
-      inc = inc.filter((x) => sel.has(x.categoryId));
-      exp = exp.filter((x) => sel.has(x.categoryId));
-    }
-    // Dữ liệu dùng cho xuất Excel / PDF (đúng theo bộ lọc đang chọn).
-    const kindLabel = { ALL: "Tất cả giao dịch", INCOME: "Chỉ khoản thu", EXPENSE: "Chỉ khoản chi" }[s.kind];
-    const group = CATEGORY_GROUPS.find((g) => String(g.id) === String(s.group));
-    const selNames = [...INCOME_CATEGORIES, ...EXPENSE_CATEGORIES].filter((c) => sel.has(c.id)).map((c) => c.name);
-    const catLabel = group ? `Nhóm: ${group.name}` : selNames.length ? `Loại: ${selNames.join(", ")}` : "";
-    this.report = reportData({
-      from, to, ccy, inc, exp,
-      filterLabel: [kindLabel, catLabel, s.src ? `Nguồn: ${sourceLabel(s.src)}` : ""].filter(Boolean).join(" · "),
-      filter: { kind: s.kind, group: group?.name || "", cats: group ? [] : selNames, src: s.src || "" },
-    });
+    const { inc, exp, report } = this.build(from, to);
+    this.report = report;
+    this.cur = { from, to, spanFrom, spanTo };
     const { tin, tex, profit, averageIncome, incomeTax, monthly } = this.report;
     const incCats = groupByCat(inc, INCOME_CATEGORIES);
     const expCats = groupByCat(exp, EXPENSE_CATEGORIES).sort((a, b) => b.amount - a.amount);
@@ -274,6 +486,9 @@ const ReportsPage = {
           <button class="btn sm export-btn excel" type="button" data-action="export" data-format="excel" title="Tải báo cáo dạng Excel (.xlsx)">
             ${icon("file-spreadsheet", 15)} <span>Xuất Excel</span>
           </button>
+          <button class="btn sm export-btn excel" type="button" data-action="xls-open" title="Chọn khoảng ngày, sheet và cột rồi xuất Excel">
+            ${icon("sliders-horizontal", 15)} <span>Excel tùy chọn</span>
+          </button>
           <button class="btn sm export-btn pdf" type="button" data-action="export" data-format="pdf" title="Tải báo cáo dạng PDF">
             ${icon("file-down", 15)} <span>Xuất PDF</span>
           </button>
@@ -281,22 +496,27 @@ const ReportsPage = {
       </div>`;
 
     // ---- Nội dung
+    const mainKind = s.kind === "ALL" ? "BOTH" : s.kind;
     const kpis = [
-      [`Tổng doanh thu (${ccy})`, money(tin, ccy)],
-      [`Lợi nhuận ròng (${ccy})`, money(profit, ccy)],
-      [`Chi phí vận hành (${ccy})`, money(tex, ccy)],
-      ["Số giao dịch", String(inc.length + exp.length)],
-      [`Doanh thu TB / khoản thu (${ccy})`, money(averageIncome, ccy)],
-      [`Thuế đầu ra ước tính (${ccy})`, money(incomeTax, ccy)],
+      [`Tổng doanh thu (${ccy})`, money(tin, ccy), "INCOME"],
+      [`Lợi nhuận ròng (${ccy})`, money(profit, ccy), mainKind],
+      [`Chi phí vận hành (${ccy})`, money(tex, ccy), "EXPENSE"],
+      ["Số giao dịch", String(inc.length + exp.length), mainKind],
+      [`Doanh thu TB / khoản thu (${ccy})`, money(averageIncome, ccy), "INCOME"],
+      [`Thuế đầu ra ước tính (${ccy})`, money(incomeTax, ccy), "INCOME"],
     ];
+    const listName = (kind) => (kind === "INCOME" ? "khoản thu" : "khoản chi");
+    const catHref = (kind, name) => {
+      const list = kind === "INCOME" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+      const id = name === NO_GROUP ? "none" : list.find((c) => c.name === name)?.id;
+      return id == null ? "" : this.drillHref(kind, [id]);
+    };
     const topRows = inc.filter((x) => x.orderCode || x.productQty).sort((a, b) => Number(b.amount) - Number(a.amount)).slice(0, 5);
     const content = `
       <div class="kpis rpt-kpis">
-        ${kpis.map(([label, value]) => `
-          <article class="card rpt-kpi">
+        ${kpis.map(([label, value, kind]) => kind === "BOTH" ? this.drillBothHtml(label, value) : this.drillTag(this.drillHref(kind), "card rpt-kpi", `
             <div class="rpt-kpi-label">${esc(label)}</div>
-            <div class="rpt-kpi-value num">${esc(value)}</div>
-          </article>`).join("")}
+            <div class="rpt-kpi-value num">${esc(value)}</div>`, `Mở danh sách ${listName(kind)} theo bộ lọc này ở tab mới`)).join("")}
       </div>
       <div class="rpt-split">
         <article class="card">
@@ -312,8 +532,8 @@ const ReportsPage = {
           <div class="donut-row">
             <div class="chart-donut"><canvas id="rpt-pie"></canvas></div>
             <div class="donut-legend-side">
-              ${incCats.map((d, i) => `
-                <div><span><i class="swatch" style="background: ${colors[i % colors.length]}"></i>${esc(d.name)}</span><b>${tin ? Math.round((d.amount / tin) * 100) : 0}% · ${esc(money(d.amount, ccy))}</b></div>`).join("")}
+              ${incCats.map((d, i) => this.drillTag(catHref("INCOME", d.name), "rpt-legend-row", `
+                <span><i class="swatch" style="background: ${colors[i % colors.length]}"></i><span translate="no">${esc(d.name)}</span></span><b>${tin ? Math.round((d.amount / tin) * 100) : 0}% · ${esc(money(d.amount, ccy))}</b>`, "Mở các khoản thu của nhóm này ở tab mới")).join("")}
             </div>
           </div>
         </article>
@@ -327,7 +547,7 @@ const ReportsPage = {
             <table class="rpt-table">
               <thead><tr><th>Tên sản phẩm</th><th class="amount">SL</th><th class="amount">Doanh thu</th><th>Mã đơn</th></tr></thead>
               <tbody>
-                ${topRows.map((p) => `<tr><td translate="no">${esc(p.description)}</td><td class="amount muted">${esc(p.productQty || "—")}</td><td class="amount">${esc(money(p.amount, ccy))}</td><td class="amount muted" translate="no">${esc(p.orderCode || "—")}</td></tr>`).join("")}
+                ${topRows.map((p) => `<tr><td><a class="rpt-row-link" href="#/incomes?view=${p.id}" target="_blank" rel="noopener" title="Mở khoản thu này ở tab mới" translate="no">${esc(p.description)}</a></td><td class="amount muted">${esc(p.productQty || "—")}</td><td class="amount">${esc(money(p.amount, ccy))}</td><td class="amount muted" translate="no">${esc(p.orderCode || "—")}</td></tr>`).join("")}
               </tbody>
             </table>
           </div>
@@ -340,19 +560,17 @@ const ReportsPage = {
             : `<div class="donut-row">
                 <div class="chart-donut"><canvas id="rpt-exp-pie"></canvas></div>
                 <div class="donut-legend-side">
-                  ${expCats.map((d, i) => `
-                    <div><span><i class="swatch" style="background: ${colors[i % colors.length]}"></i>${esc(d.name)}</span><b>${tex ? Math.round((d.amount / tex) * 100) : 0}% · ${esc(money(d.amount, ccy))}</b></div>`).join("")}
+                  ${expCats.map((d, i) => this.drillTag(catHref("EXPENSE", d.name), "rpt-legend-row", `
+                    <span><i class="swatch" style="background: ${colors[i % colors.length]}"></i><span translate="no">${esc(d.name)}</span></span><b>${tex ? Math.round((d.amount / tex) * 100) : 0}% · ${esc(money(d.amount, ccy))}</b>`, "Mở các khoản chi của loại này ở tab mới")).join("")}
                 </div>
               </div>`}
         </article>
       </div>`;
 
-    // Vẽ lại (sau khi tick loại, đổi tên nhóm…) vẫn giữ chỗ đang cuộn trong cửa sổ nhóm và trên trang.
     const keep = [".gm2-detail", ".gm2-groups"].map((sel) => [sel, root.querySelector(sel)?.scrollTop || 0]);
     const pageY = window.scrollY;
-    root.innerHTML = filterbar + content + this.groupsModalHtml();
+    root.innerHTML = filterbar + content + this.groupsModalHtml() + this.xlsModalHtml();
     keep.forEach(([sel, top]) => { const el = root.querySelector(sel); if (el) el.scrollTop = top; });
-    // Khung chọn loại không được tràn khỏi mép phải màn hình: dịch sang trái phần bị tràn (chừa lề 16px).
     const panel = root.querySelector(".rpt-pick-panel");
     if (panel) {
       const over = panel.getBoundingClientRect().right - (document.documentElement.clientWidth - 16);
@@ -362,9 +580,8 @@ const ReportsPage = {
 
     bindRoot(root, {
       click: (e) => {
-        if (e.target.classList.contains("modal-back")) { s.groupsOpen = false; this.render(root); return; }
+        if (e.target.classList.contains("modal-back")) { s.groupsOpen = false; s.xlsOpen = false; this.render(root); return; }
         const el = e.target.closest("[data-action]");
-        // Bấm ra ngoài khung chọn loại → đóng khung và áp dụng các loại đã tick.
         if (s.pickOpen && !e.target.closest(".rpt-pick-wrap")) {
           s.pickOpen = false;
           if (!el) { this.render(root); return; }
@@ -372,11 +589,17 @@ const ReportsPage = {
         if (!el) return;
         const a = el.dataset.action;
         if (a === "export") { this.exportReport(el); return; }
+        if (a === "xls-range") { this.setXlsRange(root, el.dataset.range); return; }
+        if (a === "xls-cols") {
+          const defs = el.dataset.sheet === "inc" ? EXCEL_INCOME_COLS : EXCEL_EXPENSE_COLS;
+          const on = el.dataset.mode === "all" ? defs.map((c) => c.key) : el.dataset.mode === "default" ? excelDefaultCols(defs) : [];
+          root.querySelectorAll(`[data-xls-sec="${el.dataset.sheet}"] input[type="checkbox"]`).forEach((cb) => { cb.checked = on.includes(cb.value); });
+          return;
+        }
         if (a === "group-del") { this.deleteGroup(Number(el.dataset.id)); return; }
         if (a === "gm-all") { this.setGroupKind(el.dataset.kind, el.dataset.on === "1"); return; }
         if (a === "group-pick") s.groupSel = Number(el.dataset.id);
         if (a === "pick-save") { this.saveSelectionAsGroup(root); return; }
-        // Trong khung đang mở: chỉ cập nhật khung, chưa vẽ lại trang.
         if (a === "pick-clear" || a === "pick-all") {
           if (a === "pick-clear") s.sel = [];
           else {
@@ -393,6 +616,8 @@ const ReportsPage = {
         else if (a === "pick-close") s.pickOpen = false;
         else if (a === "groups-open") s.groupsOpen = true;
         else if (a === "groups-close") s.groupsOpen = false;
+        else if (a === "xls-open") { s.xlsOpen = true; s.pickOpen = false; }
+        else if (a === "xls-close") s.xlsOpen = false;
         this.render(root);
       },
       change: (e) => {
@@ -402,6 +627,11 @@ const ReportsPage = {
           s.sel = t.checked ? [...new Set([...s.sel, id])] : s.sel.filter((x) => x !== id);
           s.group = "";
           this.refreshPick(root);
+          return;
+        }
+        if (t.name === "sheet" && t.closest(".xls-modal")) {
+          const sec = root.querySelector(`[data-xls-sec="${t.value}"]`);
+          if (sec) sec.hidden = !t.checked;
           return;
         }
         if (t.dataset.gmGroup) { this.toggleGroupCat(Number(t.dataset.gmGroup), Number(t.dataset.gmCat), t.checked); return; }
@@ -427,7 +657,6 @@ const ReportsPage = {
         else s[field] = v;
         this.render(root);
       },
-      // Tìm nhóm / tìm loại trong cửa sổ nhóm: chỉ ẩn hiện, không vẽ lại (giữ con trỏ trong ô tìm).
       input: (e) => {
         const t = e.target;
         if (t.dataset.gq === undefined && t.dataset.cq === undefined) return;
@@ -436,6 +665,7 @@ const ReportsPage = {
         items.forEach((el) => { (el.closest("li") || el).hidden = Boolean(q) && !el.dataset.name.includes(q); });
       },
       submit: async (e) => {
+        if (e.target.dataset.form === "xls") { e.preventDefault(); this.exportCustom(root, e.target); return; }
         if (e.target.dataset.form !== "group-add") return;
         e.preventDefault();
         const name = e.target.elements.name.value.trim();

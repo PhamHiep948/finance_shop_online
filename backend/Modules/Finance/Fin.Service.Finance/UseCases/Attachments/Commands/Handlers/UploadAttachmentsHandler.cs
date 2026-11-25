@@ -1,3 +1,4 @@
+// Handler xử lý: tải file lên làm chứng từ của một khoản.
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Interfaces;
@@ -9,6 +10,7 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Attachments.Commands.Handlers
 {
+    /// <summary>Handler MediatR: tải file lên làm chứng từ của một khoản.</summary>
     public sealed class UploadAttachmentsHandler : IRequestHandler<UploadAttachmentsCommand, Response<List<AttachmentResponse>>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
@@ -16,6 +18,7 @@ namespace Fin.Service.Finance.UseCases.Attachments.Commands.Handlers
         private readonly PeriodLockPolicy _periodLock;
         private readonly AuditTrail _auditTrail;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public UploadAttachmentsHandler(IFinanceUnitOfWork unitOfWork, IAttachmentFileStore fileStore, PeriodLockPolicy periodLock, AuditTrail auditTrail)
         {
             _unitOfWork = unitOfWork;
@@ -24,6 +27,11 @@ namespace Fin.Service.Finance.UseCases.Attachments.Commands.Handlers
             _auditTrail = auditTrail;
         }
 
+        /// <summary>
+        /// Tải file lên làm chứng từ của một khoản.
+        /// Luồng: tìm khoản → kiểm tra khóa sổ → kiểm tra số file (1–10) → kiểm tra từng file trước (một file lỗi thì không
+        /// lưu file nào) → lưu từng file ra đĩa, thêm dòng chứng từ và lịch sử → lưu → trả về các chứng từ vừa thêm.
+        /// </summary>
         public async Task<Response<List<AttachmentResponse>>> Handle(UploadAttachmentsCommand request, CancellationToken cancellationToken)
         {
             var entry = await _unitOfWork.LedgerEntryRepository.GetAsync(request.Kind, request.EntryId, cancellationToken);
@@ -43,7 +51,6 @@ namespace Fin.Service.Finance.UseCases.Attachments.Commands.Handlers
             {
                 return Response<List<AttachmentResponse>>.Fail(ErrorCodeEnum.ATT_ERR_004, $"Mỗi lần chỉ tải tối đa {AttachmentRules.MaxFilesPerUpload} file.");
             }
-            // Validate every file first so a bad file in the batch stores nothing.
             foreach (var file in request.Files)
             {
                 if (AttachmentRules.Validate(file.FileName, file.Length) is { } error)

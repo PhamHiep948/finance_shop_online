@@ -1,3 +1,4 @@
+// Dữ liệu tiền xưởng / tiền ship nhập ở khoản thu.
 namespace Fin.Model.Dto.Finance.Requests
 {
     /// <summary>

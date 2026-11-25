@@ -1,5 +1,7 @@
+// Điều kiện lấy danh sách khoản thu / chi theo trang.
 namespace Fin.Model.Dto.Finance.Requests
 {
+    /// <summary>Trang, cỡ trang, chữ tìm kiếm và khoảng ngày (yyyy-MM-dd).</summary>
     public sealed class LedgerSearchRequest
     {
         public int Page { get; set; } = 1;

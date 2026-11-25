@@ -1,10 +1,13 @@
+// Test so sánh trước / sau để ghi lịch sử chỉnh sửa.
 using Fin.Model.Dto.Finance.Responses;
 using Fin.Service.Finance.Services;
 
 namespace Fin.Tests.Unit.Services
 {
+    /// <summary>Kiểm tra cách tính các trường đã đổi cho lịch sử.</summary>
     public sealed class AuditTrailTests
     {
+        /// <summary>Cùng một số viết khác nhau (29 và 29.00) không tính là thay đổi.</summary>
         [Fact]
         public void Numbers_with_different_formatting_are_not_a_change()
         {
@@ -14,6 +17,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Empty(AuditTrail.Diff(before, after));
         }
 
+        /// <summary>Trường đổi được ghi kèm giá trị cũ và mới dạng chữ.</summary>
         [Fact]
         public void Changed_fields_are_reported_with_old_and_new_text()
         {
@@ -26,6 +30,7 @@ namespace Fin.Tests.Unit.Services
             Assert.Equal(new AuditChange("Mug", "Mug lớn"), changes["description"]);
         }
 
+        /// <summary>Khi thêm mới, mọi trường có giá trị đều được ghi.</summary>
         [Fact]
         public void Creation_reports_every_filled_field()
         {

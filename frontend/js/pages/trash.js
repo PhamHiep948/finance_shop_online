@@ -1,19 +1,25 @@
 // Trang Thùng rác (#/trash): các khoản đã xóa, khôi phục hoặc xóa vĩnh viễn. Tự xóa sau `retentionDays` ngày.
+/** Trang Thùng rác. */
 const TrashPage = {
   s: null,
 
+  /** Trạng thái ban đầu: danh sách trống, chưa tải, bộ lọc trống. */
   init() {
     this.s = { items: [], retentionDays: 30, loading: false, loaded: false, error: "", selected: new Set(), kind: "", q: "" };
   },
 
+  /** Không có gì cần dọn. */
   destroy() {},
 
+  /**
+   * Tải thùng rác từ backend (backend xóa hẳn khoản quá hạn trước). Số tiền lưu theo loại tiền đã chọn nên quy sang USD
+   * như các trang khác; bỏ các khoản đang chọn không còn trong danh sách; rồi vẽ lại.
+   */
   async load() {
     const s = this.s;
     s.loading = true;
     try {
       const res = await listTrash();
-      // Số tiền lưu theo loại tiền lúc nhập: quy sang USD như các trang khác.
       s.items = res.items.map((r) => ({ ...r, amount: usdOf(r.amount, r.currencyCode, r.date), amountAfterTax: usdOf(r.amountAfterTax, r.currencyCode, r.date) }));
       s.retentionDays = res.retentionDays;
       s.error = "";
@@ -27,18 +33,21 @@ const TrashPage = {
     if (current.page === this) this.render(this.root);
   },
 
+  /** Số ngày còn lại trước khi khoản bị tự xóa hẳn. */
   daysLeft(row) {
     const deleted = new Date(row.deletedAt);
     const purgeAt = new Date(deleted.getTime() + this.s.retentionDays * 86400000);
     return Math.max(0, Math.ceil((purgeAt - Date.now()) / 86400000));
   },
 
+  /** Các khoản theo bộ lọc loại (thu / chi) và ô tìm kiếm. */
   visible() {
     const { kind, q } = this.s;
     const qq = q.toLowerCase();
     return this.s.items.filter((r) => (!kind || r.kind === kind) && (!qq || `${r.description} ${r.orderCode || ""} ${r.payee || ""}`.toLowerCase().includes(qq)));
   },
 
+  /** Khôi phục các khoản đã chọn, báo số khoản khôi phục được rồi tải lại. */
   async restore(ids) {
     let ok = 0;
     for (const id of ids) if (await restoreEntry(id, true)) ok += 1;
@@ -46,6 +55,7 @@ const TrashPage = {
     await this.load();
   },
 
+  /** Hỏi xác nhận rồi xóa vĩnh viễn các khoản đã chọn, sau đó tải lại. */
   purge(ids, label) {
     openConfirm(label, async () => {
       try {
@@ -58,6 +68,9 @@ const TrashPage = {
     }, { title: "Xóa vĩnh viễn", okLabel: "Xóa vĩnh viễn", note: "Không thể khôi phục. Chứng từ đính kèm cũng bị xóa." });
   },
 
+  /**
+   * Vẽ trang (lần đầu thì tải dữ liệu): bộ lọc, nút khôi phục / xóa vĩnh viễn / làm trống, bảng các khoản; gắn sự kiện.
+   */
   render(root) {
     this.root = root;
     const s = this.s;

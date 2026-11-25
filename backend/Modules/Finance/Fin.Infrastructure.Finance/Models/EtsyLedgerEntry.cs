@@ -1,6 +1,7 @@
+// Một dòng sao kê Etsy Payments.
 namespace Fin.Infrastructure.Finance.Models
 {
-    // One line of the shop's Etsy Payments account; a charge (fee, ad) has a negative amount.
+    /// <summary>Một dòng của tài khoản Etsy Payments; khoản bị trừ (phí, quảng cáo) có số âm.</summary>
     public sealed record EtsyLedgerEntry(
         long EntryId,
         DateOnly Created,

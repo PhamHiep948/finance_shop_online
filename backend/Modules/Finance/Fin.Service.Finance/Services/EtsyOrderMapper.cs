@@ -1,3 +1,4 @@
+// Đổi đơn Etsy (receipt) thành dữ liệu khoản thu, giữ đúng loại tiền Etsy trả về.
 using System.Globalization;
 using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;

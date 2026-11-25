@@ -1,3 +1,4 @@
+// Handler xử lý: khôi phục một khoản từ thùng rác (kỳ đã khóa thì không được) và ghi lịch sử. Khôi phục khoản thu thì tiền xưởng /
 using Fin.Domain.Finance.Constants;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.ErrorCodes;
@@ -8,12 +9,16 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Trash.Commands.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: khôi phục một khoản từ thùng rác (kỳ đã khóa thì không được) và ghi lịch sử. Khôi phục khoản thu thì tiền xưởng /
+    /// </summary>
     public sealed class RestoreEntryHandler : IRequestHandler<RestoreEntryCommand, Response<LedgerEntryResponse>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly PeriodLockPolicy _periodLock;
         private readonly AuditTrail _auditTrail;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public RestoreEntryHandler(IFinanceUnitOfWork unitOfWork, PeriodLockPolicy periodLock, AuditTrail auditTrail)
         {
             _unitOfWork = unitOfWork;
@@ -21,6 +26,10 @@ namespace Fin.Service.Finance.UseCases.Trash.Commands.Handlers
             _auditTrail = auditTrail;
         }
 
+        /// <summary>
+        /// Khôi phục một khoản từ thùng rác (kỳ đã khóa thì không được) và ghi lịch sử. Khôi phục khoản thu thì tiền xưởng /
+        /// tiền ship đã vào thùng rác cùng nó cũng được khôi phục, trừ khi kỳ của khoản chi đó đã khóa.
+        /// </summary>
         public async Task<Response<LedgerEntryResponse>> Handle(RestoreEntryCommand request, CancellationToken cancellationToken)
         {
             var entry = await _unitOfWork.LedgerEntryRepository.GetAnyAsync(request.Id, cancellationToken);
@@ -38,7 +47,6 @@ namespace Fin.Service.Finance.UseCases.Trash.Commands.Handlers
 
             if (entry.Kind == LedgerKinds.Income)
             {
-                // Bring back the factory / shipping cost that was trashed together with this income.
                 foreach (var linked in await _unitOfWork.LedgerEntryRepository.GetLinkedExpensesAsync(entry.Id, true, cancellationToken))
                 {
                     if (_periodLock.IsLocked(linked.Date))

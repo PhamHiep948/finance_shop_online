@@ -1,3 +1,4 @@
+// Handler xử lý: đổi tên danh mục: kiểm tra trùng tên trong loại, đổi tên, ghi lịch sử (khi tên thật sự đổi) rồi lưu.
 using Fin.Domain.Finance.Constants;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.ErrorCodes;
@@ -8,17 +9,24 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Categories.Commands.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: đổi tên danh mục: kiểm tra trùng tên trong loại, đổi tên, ghi lịch sử (khi tên thật sự đổi) rồi lưu.
+    /// </summary>
     public sealed class RenameCategoryHandler : IRequestHandler<RenameCategoryCommand, Response<CategoryResponse>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
         private readonly AuditTrail _auditTrail;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public RenameCategoryHandler(IFinanceUnitOfWork unitOfWork, AuditTrail auditTrail)
         {
             _unitOfWork = unitOfWork;
             _auditTrail = auditTrail;
         }
 
+        /// <summary>
+        /// Đổi tên danh mục: kiểm tra trùng tên trong loại, đổi tên, ghi lịch sử (khi tên thật sự đổi) rồi lưu.
+        /// </summary>
         public async Task<Response<CategoryResponse>> Handle(RenameCategoryCommand request, CancellationToken cancellationToken)
         {
             var kind = CategoryKinds.FromRoute(request.Type);

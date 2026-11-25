@@ -1,3 +1,4 @@
+// Handler xử lý: lưu tỷ giá của một ngày (làm tròn 6 chữ số): chưa có thì thêm, có rồi thì cập nhật.
 using System.Globalization;
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Interfaces;
@@ -8,15 +9,20 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.ExchangeRates.Commands.Handlers
 {
+    /// <summary>
+    /// Handler MediatR: lưu tỷ giá của một ngày (làm tròn 6 chữ số): chưa có thì thêm, có rồi thì cập nhật.
+    /// </summary>
     public sealed class SetDailyRateHandler : IRequestHandler<SetDailyRateCommand, Response<FxDailyResponse>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
 
+        /// <summary>Nhận các phụ thuộc từ DI.</summary>
         public SetDailyRateHandler(IFinanceUnitOfWork unitOfWork)
         {
             _unitOfWork = unitOfWork;
         }
 
+        /// <summary>Lưu tỷ giá của một ngày (làm tròn 6 chữ số): chưa có thì thêm, có rồi thì cập nhật.</summary>
         public async Task<Response<FxDailyResponse>> Handle(SetDailyRateCommand request, CancellationToken cancellationToken)
         {
             var date = DateOnly.ParseExact(request.Date, FinanceConstants.IsoDateFormat, CultureInfo.InvariantCulture);
