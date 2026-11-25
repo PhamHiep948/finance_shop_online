@@ -426,6 +426,11 @@ namespace Fin.Infrastructure.Finance.Migrations
                         .HasColumnType("tinyint(1)")
                         .HasColumnName("ignored");
 
+                    b.Property<string>("Pages")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("pages");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(1000)

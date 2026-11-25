@@ -6,7 +6,7 @@ const path = require("node:path");
 const { loadScripts } = require("./load");
 
 /** Các tên cần lấy ra từ script để test. */
-const NAMES = ["i18n", "i18nNormalize", "i18nWorthy", "i18nTemplate", "i18nFill", "i18nLookup", "i18nSetDictionary", "i18nFlush",
+const NAMES = ["i18n", "i18nKeyOf", "i18nNormalize", "i18nWorthy", "i18nTemplate", "i18nFill", "i18nLookup", "i18nSetDictionary", "i18nFlush",
   "pdfTextFn", "PDF_TEXT_GROUPS", "PDF_TEXT_DEFAULTS"];
 
 /** Nạp i18n với ngôn ngữ `lang`, từ điển `rows` và API giả ghi lại các lần gọi. */
@@ -158,4 +158,28 @@ test("tên nhóm người dùng tự thêm thì không dịch, không gom; tên 
   x.i18nLookup("Thiệp");
   await x.i18nFlush();
   assert.deepEqual([...calls[0].sources], ["Móc khóa"]);
+});
+
+test("chữ đã có nhưng chưa ghi nhận ở trang đang mở thì gửi kèm trang một lần; chữ khung chung không gửi lại", async () => {
+  const x = setup({ rows: [{ source: "Khoản thu", de: null, pages: ["/incomes"] }, { source: "Tổng cộng", de: null }] });
+  x.i18nLookup("Khoản thu", { page: "/incomes" });
+  x.i18nLookup("Khoản thu", { page: "/reports" });
+  x.i18nLookup("Tổng cộng");
+  x.i18nLookup("Chữ mới", { page: "/reports" });
+  await x.i18nFlush();
+  assert.equal(x.calls.length, 1);
+  assert.equal(x.calls[0].body.page, "/reports");
+  assert.deepEqual([...x.calls[0].body.sources], ["Khoản thu", "Chữ mới"]);
+  x.i18nLookup("Khoản thu", { page: "/reports" });
+  x.i18nLookup("Chữ mới", { page: "/reports" });
+  await x.i18nFlush();
+  assert.equal(x.calls.length, 1);
+  assert.ok(x.i18n.pages.get("Khoản thu").has("/reports"));
+});
+
+test("chế độ sửa bản dịch: chỉ chữ giao diện mới có khóa để sửa (bỏ số liệu, tên người dùng tự đặt)", () => {
+  const x = setup();
+  assert.equal(x.i18nKeyOf("  Trang 2 / 5 "), "Trang {0} / {1}");
+  assert.equal(x.i18nKeyOf("$12.40"), null);
+  assert.equal(x.i18nKeyOf(""), null);
 });

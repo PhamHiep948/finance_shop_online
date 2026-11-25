@@ -58,9 +58,18 @@ Nhập `1 EUR = ? USD` cho từng tháng (0,5 – 3); xem kèm tỷ giá ECB tru
 
 Lọc theo thời gian, loại giao dịch, nguồn, **chọn nhiều loại thu / chi**, **nhóm loại** (đặt tên, quản lý dạng danh sách – chi tiết); tab Tổng quan / Theo ngày / Theo tháng / Theo loại thu / Theo loại chi; xuất Excel, PDF.
 
-- **Excel tùy chọn**: chọn khoảng ngày (gõ hoặc chọn nhanh), chọn sheet (Tổng quan, Theo ngày, Theo loại, Top sản phẩm, Khoản thu, Khoản chi) và chọn cột của sheet Khoản thu / Khoản chi; dòng tổng cộng tự theo các cột đã chọn. Lựa chọn được nhớ cho lần sau; các bộ lọc khác lấy theo trang Báo cáo.
+- **Excel tùy chọn** (nút duy nhất để xuất Excel): file chỉ gồm 2 sheet **Khoản thu** và **Khoản chi**. Chọn khoảng ngày (gõ hoặc chọn nhanh), sheet cần xuất và cột của từng sheet; dòng tổng cộng tự theo các cột đã chọn. Cuối cửa sổ có 2 nút **Excel (VI)** (file tiếng Việt) và **Excel (DE)** (file tiếng Đức). Lựa chọn được nhớ cho lần sau; các bộ lọc khác lấy theo trang Báo cáo.
+  - File tiếng Đức: tên sheet, tiêu đề, tên cột, dòng tổng, khu vực / phương thức / nguồn và tên loại có sẵn được dịch (ưu tiên bản dịch ở trang Bản dịch, chưa có thì dùng bản dịch có sẵn); dữ liệu người dùng (tên sản phẩm, nội dung, ghi chú, tên nhóm tự đặt) giữ nguyên. Ngày dạng `dd.mm.yyyy`, tên file thêm `.de.xlsx`.
 - **Bấm số liệu để xem chi tiết**: bấm ô tổng (doanh thu, lợi nhuận, chi phí…), dòng chú thích cơ cấu doanh mục / chi phí, hoặc tên sản phẩm bán chạy → mở tab mới tới Khoản thu / Khoản chi với đúng khoảng ngày, nguồn và loại / nhóm đang chọn. Ô liên quan cả thu lẫn chi (lợi nhuận ròng, số giao dịch khi xem "Tất cả") mở trang **Thu & chi** (`#/ledger`) ở tab mới: 2 tab con Khoản thu / Khoản chi dùng chung bộ lọc (trình duyệt chỉ cho mở 1 tab mỗi lần bấm nên không mở 2 tab riêng); trong ô có nút mở riêng từng trang.
+
+## Bản dịch (`#/translations`)
+
+- Web tự gom chữ giao diện khi hiển thị, kèm **trang đang hiện chữ** (chữ ở menu / thanh trên không thuộc trang nào). Chữ đã gom trước khi có chức năng này chỉ được ghi trang sau khi mở lại trang có chữ đó.
+- Dưới mỗi chữ có dòng **Xem trên trang** với một nút cho mỗi trang có chữ đó: bấm mở trang ở **tab mới** và **khoanh viền nhấp nháy** quanh chữ, cuộn tới chỗ đó. Chữ đã dịch (đã lưu) thì tab mới hiện tiếng Đức, chưa dịch thì hiện tiếng Việt; tab đang dùng không đổi ngôn ngữ. Bản dịch chưa lưu thì nhắc lưu trước.
+- Chữ nằm trong cửa sổ / menu phải bấm mở mới hiện, hoặc trong biểu đồ, thì tab mới báo không thấy trên màn hình.
+- Bấm vào chữ gốc trên trang Bản dịch cũng mở trang đầu tiên có chữ đó (như nút đầu tiên của dòng Xem trên trang).
+- **Sửa bản dịch ngay trên trang**: nút **Sửa bản dịch** trên thanh trên, cạnh nút đổi ngôn ngữ VI / DE (bấm được cả khi đang mở cửa sổ). Bật lên thì các chữ giao diện dịch được có viền đứt; **nhấn đúp** vào chữ để mở ô sửa tiếng Đức (chỗ điền số dùng ký hiệu [1], [2]… như trang Bản dịch), **Lưu** (hoặc Ctrl + Enter) là lưu vào từ điển và đổi chữ trên trang ngay. Khi đang bật, bấm chuột vào trang không chạy chức năng (tránh bấm nút hai lần); muốn sửa chữ trong cửa sổ thì mở cửa sổ trước rồi bật. Dữ liệu người dùng (tên sản phẩm, ghi chú, tên loại tự đặt) và số liệu không sửa được ở đây.
 
 ## F10 – F12
 
-Lịch sử ghi mọi thao tác thêm / sửa / xóa / khôi phục / xóa vĩnh viễn và thay đổi từng trường; thùng rác giữ 30 ngày; khóa sổ chặn thêm / sửa / xóa trong kỳ đã qua (cho phép thêm GraceDays ngày đầu kỳ sau).
+Lịch sử ghi mọi thao tác thêm / sửa / xóa / khôi phục / xóa vĩnh viễn và thay đổi từng trường, cả **sửa bản dịch** (bản dịch tiếng Đức cũ → mới, bỏ qua / khôi phục; lưu ở trang Bản dịch hay sửa ngay trên trang đều ghi; chữ web tự gom thì không ghi; lọc bằng mục "Bản dịch"); thùng rác giữ 30 ngày; khóa sổ chặn thêm / sửa / xóa trong kỳ đã qua (cho phép thêm GraceDays ngày đầu kỳ sau).

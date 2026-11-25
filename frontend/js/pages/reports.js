@@ -105,21 +105,30 @@ const ReportsPage = {
       </div>`;
   },
 
-  /** Lựa chọn xuất Excel lần trước (sheet, cột) nhớ ở trình duyệt; chưa có thì đủ sheet và các cột chính. */
+  /**
+   * Lựa chọn xuất Excel lần trước (sheet, cột) nhớ ở trình duyệt; chưa có thì đủ sheet và các cột chính. Bản nhớ cũ có
+   * thể còn các sheet đã bỏ (Tổng quan, Theo ngày…) nên chỉ giữ sheet còn xuất được; không còn sheet nào thì chọn lại đủ.
+   */
   xlsPrefs() {
+    const sheets = EXCEL_SHEETS.map(([k]) => k);
+    const prefs = { sheets, incCols: excelDefaultCols(EXCEL_INCOME_COLS), expCols: excelDefaultCols(EXCEL_EXPENSE_COLS) };
     try {
       const v = JSON.parse(localStorage.getItem("fm_report_excel") || "null");
-      if (v && Array.isArray(v.sheets) && Array.isArray(v.incCols) && Array.isArray(v.expCols)) return v;
+      if (v && Array.isArray(v.sheets) && Array.isArray(v.incCols) && Array.isArray(v.expCols)) {
+        const kept = v.sheets.filter((k) => sheets.includes(k));
+        return { sheets: kept.length ? kept : sheets, incCols: v.incCols, expCols: v.expCols };
+      }
     } catch (e) {
       console.warn(e);
     }
-    return { sheets: EXCEL_SHEETS.map(([k]) => k), incCols: excelDefaultCols(EXCEL_INCOME_COLS), expCols: excelDefaultCols(EXCEL_EXPENSE_COLS) };
+    return prefs;
   },
 
   /**
-   * Cửa sổ xuất Excel tùy chọn: khoảng ngày (gõ hoặc chọn nhanh), các sheet cần xuất, các cột của sheet Khoản thu /
-   * Khoản chi (ẩn khi bỏ sheet đó). Các bộ lọc khác lấy theo trang Báo cáo đang chọn. Tick chỉ đổi trên form, đọc lúc
-   * bấm Xuất nên không vẽ lại trang.
+   * Cửa sổ xuất Excel tùy chọn: khoảng ngày (gõ hoặc chọn nhanh), sheet Khoản thu / Khoản chi cần xuất, các cột của
+   * từng sheet (ẩn khi bỏ sheet đó); cuối cửa sổ có 2 nút Excel (VI) / Excel (DE) để xuất file tiếng Việt hoặc tiếng
+   * Đức. Các bộ lọc khác lấy theo trang Báo cáo đang chọn. Tick chỉ đổi trên form, đọc lúc bấm xuất nên không vẽ lại
+   * trang.
    */
   xlsModalHtml() {
     if (!this.state.xlsOpen) return "";
@@ -138,6 +147,7 @@ const ReportsPage = {
         <div class="xls-grid">${defs.map((c) => item(name, c.key, c.header, picked.includes(c.key))).join("")}</div>
       </section>`;
     const quick = [["view", "Theo kỳ đang xem"], ["month", "Tháng này"], ["prev", "Tháng trước"], ["year", "Năm nay"], ["all", "Toàn bộ"]];
+    const on = this.xlsRangeKey(this.cur.from, this.cur.to);
     return `
       <div class="modal-back open">
         <form class="modal xls-modal" data-form="xls">
@@ -154,7 +164,7 @@ const ReportsPage = {
                   <span class="rpt-range-sep">→</span>
                   ${dateFieldHtml("xls-to", this.cur.to, 'name="to"', "Đến ngày")}
                 </div>
-                <div class="xls-quick">${quick.map(([k, l]) => `<button type="button" class="rpt-seg-btn" data-action="xls-range" data-range="${k}">${l}</button>`).join("")}</div>
+                <div class="xls-quick">${quick.map(([k, l]) => `<button type="button" class="rpt-seg-btn${k === on ? " on" : ""}" data-action="xls-range" data-range="${k}">${l}</button>`).join("")}</div>
               </div>
               <p class="muted xls-note">Bộ lọc khác theo trang Báo cáo: ${esc(this.report?.filterLabel || "")}</p>
             </section>
@@ -167,24 +177,43 @@ const ReportsPage = {
           </div>
           <div class="modal-actions">
             <button class="btn secondary" type="button" data-action="xls-close">Hủy</button>
-            <button class="btn primary" type="submit">${icon("file-spreadsheet", 15)} <span>Xuất Excel</span></button>
+            <button class="btn primary" type="submit" name="lang" value="vi" title="Xuất file Excel tiếng Việt (.xlsx)">${icon("file-spreadsheet", 15)} <span translate="no">Excel (VI)</span></button>
+            <button class="btn primary" type="submit" name="lang" value="de" title="Xuất file Excel tiếng Đức (.de.xlsx)">${icon("file-spreadsheet", 15)} <span translate="no">Excel (DE)</span></button>
           </div>
         </form>
       </div>`;
   },
 
-  /** Đặt khoảng ngày trong cửa sổ xuất Excel theo nút chọn nhanh `key` (cả ô gõ dd/mm/yyyy và ô ngày ẩn). */
-  setXlsRange(root, key) {
+  /** Khoảng ngày [từ, đến] của các nút chọn nhanh trong cửa sổ xuất Excel. */
+  xlsRanges() {
     const now = new Date();
     const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const ranges = {
+    return {
       view: [this.cur.from, this.cur.to],
       month: [`${ym(now)}-01`, lastDayOfMonth(ym(now))],
       prev: [`${ym(prev)}-01`, lastDayOfMonth(ym(prev))],
       year: [`${now.getFullYear()}-01-01`, `${now.getFullYear()}-12-31`],
       all: [this.cur.spanFrom, this.cur.spanTo],
     };
+  },
+
+  /** Nút chọn nhanh khớp đúng khoảng ngày `from` – `to` (nhiều nút cùng khớp thì lấy nút đứng trước); không nút nào thì null. */
+  xlsRangeKey(from, to) {
+    const hit = Object.entries(this.xlsRanges()).find(([, [f, t]]) => (f || "") === (from || "") && (t || "") === (to || ""));
+    return hit ? hit[0] : null;
+  },
+
+  /** Tô xanh nút chọn nhanh khớp với khoảng ngày đang có trong cửa sổ xuất Excel (gõ tay cũng tô nếu khớp). */
+  markXlsRange(root) {
+    const val = (name) => root.querySelector(`.xls-modal input[name="${name}"]`)?.value || "";
+    const key = this.xlsRangeKey(val("from"), val("to"));
+    root.querySelectorAll('.xls-quick [data-action="xls-range"]').forEach((b) => b.classList.toggle("on", b.dataset.range === key));
+  },
+
+  /** Đặt khoảng ngày trong cửa sổ xuất Excel theo nút chọn nhanh `key` (cả ô gõ dd/mm/yyyy và ô ngày ẩn), rồi tô nút đó. */
+  setXlsRange(root, key) {
+    const ranges = this.xlsRanges();
     const [from, to] = ranges[key] || ranges.view;
     [["from", from], ["to", to]].forEach(([name, iso]) => {
       const native = root.querySelector(`.xls-modal input[name="${name}"]`);
@@ -192,13 +221,16 @@ const ReportsPage = {
       native.value = iso || "";
       native.closest(".date-field").querySelector(".date-text").value = dmy(iso || "");
     });
+    root.querySelectorAll('.xls-quick [data-action="xls-range"]').forEach((b) => b.classList.toggle("on", b.dataset.range === key));
   },
 
   /**
-   * Xuất Excel theo cửa sổ tùy chọn: kiểm tra khoảng ngày và sheet, nhớ lựa chọn cho lần sau, lọc lại số liệu theo
-   * khoảng ngày đã chọn rồi tải file; xong thì đóng cửa sổ.
+   * Xuất Excel theo cửa sổ tùy chọn bằng ngôn ngữ của nút vừa bấm (`submitter`: Excel (VI) / Excel (DE)): kiểm tra
+   * khoảng ngày và sheet, nhớ lựa chọn sheet / cột cho lần sau, lọc lại số liệu theo khoảng ngày đã chọn rồi tải file;
+   * xong thì đóng cửa sổ. Trong lúc xuất khóa cả 2 nút; nhãn nút gắn translate="no" nên bỏ tạm khi hiện "Đang xuất…"
+   * để chữ này vẫn được dịch, lỗi thì trả lại nhãn cũ.
    */
-  async exportCustom(root, form) {
+  async exportCustom(root, form, submitter) {
     const fd = new FormData(form);
     const from = String(fd.get("from") || "");
     const to = String(fd.get("to") || "");
@@ -208,20 +240,24 @@ const ReportsPage = {
     try { localStorage.setItem("fm_report_excel", JSON.stringify(opts)); } catch (e) { console.warn(e); }
     const { report } = this.build(from, to);
     if (!report.inc.length && !report.exp.length) { toast("Không có dữ liệu trong khoảng ngày đã chọn để xuất."); return; }
-    const btn = form.querySelector('[type="submit"]');
+    const btn = submitter || form.querySelector('[type="submit"]');
+    const buttons = form.querySelectorAll('[type="submit"]');
     const label = btn.querySelector("span");
-    btn.disabled = true;
+    const old = label.textContent;
+    buttons.forEach((b) => { b.disabled = true; });
+    label.removeAttribute("translate");
     label.textContent = "Đang xuất…";
     try {
-      await exportReportExcel(report, opts);
+      await exportReportExcel(report, { ...opts, lang: btn.value === "de" ? "de" : "vi" });
       toast("Đã xuất báo cáo Excel");
       this.state.xlsOpen = false;
       this.render(root);
     } catch (e) {
       console.error(e);
       toast(e.message || "Xuất báo cáo thất bại");
-      btn.disabled = false;
-      label.textContent = "Xuất Excel";
+      buttons.forEach((b) => { b.disabled = false; });
+      label.setAttribute("translate", "no");
+      label.textContent = old;
     }
   },
 
@@ -257,7 +293,7 @@ const ReportsPage = {
   },
 
   /**
-   * Xuất báo cáo đang xem ra PDF hoặc Excel (theo nút bấm); không có dữ liệu thì báo; nút hiện "Đang xuất…" trong lúc chờ.
+   * Xuất báo cáo đang xem ra PDF; không có dữ liệu thì báo; nút hiện "Đang xuất…" trong lúc chờ.
    */
   async exportReport(btn) {
     const r = this.report;
@@ -265,14 +301,13 @@ const ReportsPage = {
       toast("Không có dữ liệu trong kỳ đã chọn để xuất.");
       return;
     }
-    const isPdf = btn.dataset.format === "pdf";
     const label = btn.querySelector("span");
     const old = label.textContent;
     btn.disabled = true;
     label.textContent = "Đang xuất…";
     try {
-      await (isPdf ? exportReportPdf(r) : exportReportExcel(r));
-      toast(isPdf ? "Đã xuất báo cáo PDF" : "Đã xuất báo cáo Excel");
+      await exportReportPdf(r);
+      toast("Đã xuất báo cáo PDF");
     } catch (e) {
       console.error(e);
       toast(e.message || "Xuất báo cáo thất bại");
@@ -483,9 +518,6 @@ const ReportsPage = {
       </div>
       <div class="rpt-tabs-bar">
         <div class="rpt-tabs-actions">
-          <button class="btn sm export-btn excel" type="button" data-action="export" data-format="excel" title="Tải báo cáo dạng Excel (.xlsx)">
-            ${icon("file-spreadsheet", 15)} <span>Xuất Excel</span>
-          </button>
           <button class="btn sm export-btn excel" type="button" data-action="xls-open" title="Chọn khoảng ngày, sheet và cột rồi xuất Excel">
             ${icon("sliders-horizontal", 15)} <span>Excel tùy chọn</span>
           </button>
@@ -622,6 +654,7 @@ const ReportsPage = {
       },
       change: (e) => {
         const t = e.target;
+        if ((t.name === "from" || t.name === "to") && t.closest(".xls-modal")) { this.markXlsRange(root); return; }
         if (t.dataset.pick) {
           const id = Number(t.dataset.pick);
           s.sel = t.checked ? [...new Set([...s.sel, id])] : s.sel.filter((x) => x !== id);
@@ -665,7 +698,7 @@ const ReportsPage = {
         items.forEach((el) => { (el.closest("li") || el).hidden = Boolean(q) && !el.dataset.name.includes(q); });
       },
       submit: async (e) => {
-        if (e.target.dataset.form === "xls") { e.preventDefault(); this.exportCustom(root, e.target); return; }
+        if (e.target.dataset.form === "xls") { e.preventDefault(); this.exportCustom(root, e.target, e.submitter); return; }
         if (e.target.dataset.form !== "group-add") return;
         e.preventDefault();
         const name = e.target.elements.name.value.trim();

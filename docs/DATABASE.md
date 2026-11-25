@@ -85,6 +85,7 @@ Chỉ mục: `idx_kind_date (kind, date)`, `idx_linked_income`, `idx_attachment_
 |---|---|
 | `InitialSchema` | Đúng cấu trúc database do backend cũ tạo (6 bảng) |
 | `AddLinkedIncomeId` | Thêm cột `linked_income_id` + chỉ mục; chuyển giá trị `linkedIncomeId` cũ từ JSON `details` sang cột |
+| `AddTranslationPages` | Thêm cột `pages` (varchar 500, được trống) vào bảng `translations`: các trang web đã hiện chữ cần dịch |
 
 ### Chạy (tạo mới hoặc nâng cấp)
 

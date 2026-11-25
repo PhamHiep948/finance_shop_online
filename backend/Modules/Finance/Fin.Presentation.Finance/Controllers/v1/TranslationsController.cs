@@ -22,10 +22,10 @@ namespace Fin.Presentation.Finance.Controllers.v1
         public async Task<IActionResult> SaveAsync(List<TranslationRequest> items) =>
             Ok(await Mediator.Send(new SaveTranslationsCommand { Items = items }));
 
-        /// <summary>POST /discover: thêm các chữ mới web gom được trên màn hình.</summary>
+        /// <summary>POST /discover: thêm các chữ mới web gom được trên màn hình và ghi nhận trang đang hiện chúng.</summary>
         [HttpPost("discover")]
         public async Task<IActionResult> DiscoverAsync(TranslationDiscoverRequest request) =>
-            Ok(await Mediator.Send(new DiscoverTranslationsCommand { Sources = request.Sources }));
+            Ok(await Mediator.Send(new DiscoverTranslationsCommand { Sources = request.Sources, Page = request.Page }));
 
         /// <summary>POST /delete: xóa các chữ gửi lên khỏi từ điển.</summary>
         [HttpPost("delete")]

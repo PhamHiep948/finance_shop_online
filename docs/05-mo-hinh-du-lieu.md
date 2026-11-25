@@ -47,6 +47,7 @@ Bộ chuyển đổi đọc được cả dữ liệu cũ (số lưu dạng chu�
 | `FxMonthlyRate` | `fx_monthly` | `Month` (`yyyy-MM`, khóa chính), `EurToUsd` (0,5 – 3) |
 | `FxDailyRate` | `fx_daily` | `Date` (khóa chính), `EurToUsd` (0,5 – 3); ngày có dòng này quy đổi theo nó thay cho tỷ giá tháng |
 | `CategoryGroup` | `category_groups` | `Name` (duy nhất), `CategoryIds` (lưu dạng `1,2,3`) |
+| `Translation` | `translations` | `SourceHash` (SHA-256 của chữ gốc, khóa chính), `Source` (chữ tiếng Việt, số thay bằng `{0}`, `{1}`…), `De` (tiếng Đức), `Ignored`, `Pages` (các trang web đã hiện chữ, dạng `/reports,/incomes`) |
 
 ## Quan hệ
 

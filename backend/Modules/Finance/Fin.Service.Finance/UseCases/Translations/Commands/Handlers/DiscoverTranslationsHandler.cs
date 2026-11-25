@@ -1,4 +1,4 @@
-// Handler xử lý: gom chữ mới: chuẩn hóa, bỏ trùng, bỏ chữ đã có trong từ điển, thêm phần còn lại (chưa dịch); trả về số chữ đã thêm.
+// Handler xử lý: gom chữ web gặp trên màn hình: thêm chữ mới (chưa dịch) và ghi nhận trang đang hiện chữ.
 using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.Wrappers;
@@ -7,9 +7,7 @@ using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Translations.Commands.Handlers
 {
-    /// <summary>
-    /// Handler MediatR: gom chữ mới: chuẩn hóa, bỏ trùng, bỏ chữ đã có trong từ điển, thêm phần còn lại (chưa dịch); trả về số chữ đã thêm.
-    /// </summary>
+    /// <summary>Handler MediatR: gom chữ web gặp trên màn hình: thêm chữ mới (chưa dịch) và ghi nhận trang đang hiện chữ.</summary>
     public sealed class DiscoverTranslationsHandler : IRequestHandler<DiscoverTranslationsCommand, Response<TranslationDiscoverResponse>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
@@ -21,18 +19,25 @@ namespace Fin.Service.Finance.UseCases.Translations.Commands.Handlers
         }
 
         /// <summary>
-        /// Gom chữ mới: chuẩn hóa, bỏ trùng, bỏ chữ đã có trong từ điển, thêm phần còn lại (chưa dịch); trả về số chữ đã thêm.
+        /// Chuẩn hóa, bỏ trùng; chữ đã có trong từ điển thì chỉ ghi thêm trang (nếu có `Page` và chưa ghi), chữ chưa có thì
+        /// thêm dòng mới (chưa dịch) kèm trang. Không có gì đổi thì không lưu. Trả về số chữ mới đã thêm.
         /// </summary>
         public async Task<Response<TranslationDiscoverResponse>> Handle(DiscoverTranslationsCommand request, CancellationToken cancellationToken)
         {
+            var page = TranslationRules.CleanPage(request.Page);
             var sources = request.Sources.Select(Translation.Normalize).Where(x => x.Length > 0).Distinct().ToList();
             var known = (await _unitOfWork.TranslationRepository.GetByHashesAsync(sources.Select(Translation.HashOf).ToList(), cancellationToken))
-                .Select(x => x.SourceHash)
-                .ToHashSet();
-            var fresh = sources.Where(x => !known.Contains(Translation.HashOf(x))).ToList();
-            if (fresh.Count > 0)
+                .ToDictionary(x => x.SourceHash);
+            var fresh = sources.Where(x => !known.ContainsKey(Translation.HashOf(x))).ToList();
+            var paged = known.Values.Count(row => TranslationRules.AddPage(row, page));
+            foreach (var source in fresh)
             {
-                fresh.ForEach(x => _unitOfWork.TranslationRepository.Add(TranslationRules.NewRow(x)));
+                var row = TranslationRules.NewRow(source);
+                TranslationRules.AddPage(row, page);
+                _unitOfWork.TranslationRepository.Add(row);
+            }
+            if (fresh.Count > 0 || paged > 0)
+            {
                 await _unitOfWork.CommitAsync(cancellationToken);
             }
             return Response<TranslationDiscoverResponse>.Ok(new TranslationDiscoverResponse { Added = fresh.Count });

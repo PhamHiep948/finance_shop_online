@@ -17,6 +17,7 @@ const AUDIT_FIELDS = {
   paymentMethod: "Phương thức", referenceCode: "Mã tham chiếu", unitPrice: "Đơn giá", itemTotal: "Giá bán",
   discountAmount: "Giảm giá", discountCode: "Mã giảm giá", subtotal: "Thành tiền", shippingAmount: "Vận chuyển",
   taxAmount: "Thuế (tiền)", note: "Ghi chú", invoiceId: "ID hóa đơn", currencyCode: "Loại tiền",
+  de: "Bản dịch tiếng Đức", ignored: "Bỏ qua (không dịch)",
 };
 /** Các trường là số tiền (hiện kèm $ / €). */
 const AUDIT_MONEY = ["amount", "amountAfterTax", "unitPrice", "itemTotal", "discountAmount", "subtotal", "shippingAmount", "taxAmount"];
@@ -35,10 +36,11 @@ function auditValue(field, v, ccy = "USD") {
   if (field === "originScope") return esc(originScopeLabel(v));
   if (field === "salesChannel") return esc(salesChannelLabel(v));
   if (field === "paymentMethod") return esc(paymentMethodLabel(v));
+  if (field === "ignored") return v === "true" ? "Có" : "Không";
   return esc(v);
 }
 
-/** Tên loại đối tượng của dòng lịch sử: khoản thu, khoản chi hoặc loại danh mục. */
+/** Tên loại đối tượng của dòng lịch sử: khoản thu, khoản chi, loại danh mục hoặc bản dịch (lấy từ ghi chú của dòng). */
 function auditEntityText(item) {
   if (item.entityType === "INCOME") return "khoản thu";
   if (item.entityType === "EXPENSE") return "khoản chi";
@@ -166,7 +168,7 @@ const HistoryPage = {
     if (s.error) listHtml = `<div class="empty-state"><strong>Không tải được lịch sử</strong><p>${esc(s.error)}</p></div>`;
     else if (!s.items.length && s.loading) listHtml = '<div class="empty-state"><p>Đang tải…</p></div>';
     else if (!s.items.length) {
-      listHtml = `<div class="empty-state"><div class="empty-state-icon">${icon("history")}</div><strong>Chưa có thao tác nào</strong><p>Các lần thêm, sửa, xóa khoản thu chi và loại sẽ hiện ở đây.</p></div>`;
+      listHtml = `<div class="empty-state"><div class="empty-state-icon">${icon("history")}</div><strong>Chưa có thao tác nào</strong><p>Các lần thêm, sửa, xóa khoản thu chi, loại và sửa bản dịch sẽ hiện ở đây.</p></div>`;
     } else {
       listHtml = groups.map((g) => `
         <section class="audit-day">
@@ -175,7 +177,7 @@ const HistoryPage = {
         </section>`).join("");
     }
 
-    const typeOptions = [["", "Tất cả đối tượng"], ["ENTRY", "Khoản thu & chi"], ["INCOME", "Khoản thu"], ["EXPENSE", "Khoản chi"], ["CATEGORY", "Nhóm sản phẩm / loại chi"]];
+    const typeOptions = [["", "Tất cả đối tượng"], ["ENTRY", "Khoản thu & chi"], ["INCOME", "Khoản thu"], ["EXPENSE", "Khoản chi"], ["CATEGORY", "Nhóm sản phẩm / loại chi"], ["TRANSLATION", "Bản dịch"]];
     const actionOptions = [["", "Tất cả thao tác"], ["CREATE", "Thêm mới"], ["UPDATE", "Sửa"], ["DELETE", "Xóa (vào thùng rác)"], ["RESTORE", "Khôi phục"], ["PURGE", "Xóa vĩnh viễn"], ["ATTACH", "Chứng từ"]];
     const hasFilter = s.entityType || s.action || s.from || s.to || s.search || s.entityId;
 

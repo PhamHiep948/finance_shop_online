@@ -18,6 +18,7 @@ namespace Fin.Infrastructure.Finance.Contexts.Configurations
             builder.Property(x => x.Source).HasColumnName("source").HasMaxLength(Translation.SourceMaxLength).IsRequired();
             builder.Property(x => x.De).HasColumnName("de").HasMaxLength(Translation.TextMaxLength);
             builder.Property(x => x.Ignored).HasColumnName("ignored");
+            builder.Property(x => x.Pages).HasColumnName("pages").HasMaxLength(Translation.PagesMaxLength);
             builder.Property(x => x.CreatedAt)
                 .HasColumnName("created_at")
                 .HasColumnType("datetime")

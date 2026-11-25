@@ -1,7 +1,9 @@
 // Test chức năng dịch giao diện (gom chữ, lưu, xóa, kiểm tra dữ liệu).
+using Fin.Domain.Finance.Constants;
 using Fin.Domain.Finance.Entities;
 using Fin.Model.Dto.Finance.Requests;
 using Fin.Model.Dto.Finance.Responses;
+using Fin.Service.Finance.Services;
 using Fin.Service.Finance.UseCases.Translations.Commands;
 using Fin.Service.Finance.UseCases.Translations.Commands.Handlers;
 using Fin.Service.Finance.UseCases.Translations.Queries;
@@ -17,7 +19,7 @@ namespace Fin.Tests.Unit.Services
         /// <summary>Gọi handler lưu bản dịch.</summary>
         private static async Task<List<TranslationResponse>> SaveAsync(InMemoryTranslationUnitOfWork unitOfWork, params TranslationRequest[] items)
         {
-            var result = await new SaveTranslationsHandler(unitOfWork)
+            var result = await new SaveTranslationsHandler(unitOfWork, new AuditTrail(unitOfWork))
                 .Handle(new SaveTranslationsCommand { Items = [.. items] }, CancellationToken.None);
             Assert.True(result.Succeeded);
             return result.Data!;
@@ -195,6 +197,92 @@ namespace Fin.Tests.Unit.Services
 
             Assert.Equal(0, result.Data!.Deleted);
             Assert.Equal(0, unitOfWork.Commits);
+        }
+
+        /// <summary>Gọi handler gom chữ kèm trang đang hiện chữ.</summary>
+        private static async Task DiscoverOnPageAsync(InMemoryTranslationUnitOfWork unitOfWork, string? page, params string[] sources)
+        {
+            var result = await new DiscoverTranslationsHandler(unitOfWork)
+                .Handle(new DiscoverTranslationsCommand { Sources = [.. sources], Page = page }, CancellationToken.None);
+            Assert.True(result.Succeeded);
+        }
+
+        /// <summary>Gom chữ kèm trang: chữ mới và chữ đã có đều được ghi thêm trang, không ghi trùng.</summary>
+        [Fact]
+        public async Task Discover_records_pages_for_new_and_known_sources()
+        {
+            var unitOfWork = new InMemoryTranslationUnitOfWork();
+            unitOfWork.Seed("Khoản thu", "Einnahmen");
+
+            await DiscoverOnPageAsync(unitOfWork, "/reports", "Khoản thu", "Thành tiền");
+            await DiscoverOnPageAsync(unitOfWork, " /incomes ", "Khoản thu");
+            await DiscoverOnPageAsync(unitOfWork, "/reports", "Khoản thu");
+
+            Assert.Equal("/reports,/incomes", unitOfWork.Rows.Single(x => x.Source == "Khoản thu").Pages);
+            Assert.Equal("/reports", unitOfWork.Rows.Single(x => x.Source == "Thành tiền").Pages);
+            Assert.Equal("Einnahmen", unitOfWork.Rows.Single(x => x.Source == "Khoản thu").De);
+            Assert.Equal(2, unitOfWork.Commits);
+        }
+
+        /// <summary>Không gửi trang thì chữ đã có không đổi gì và không lưu.</summary>
+        [Fact]
+        public async Task Discover_without_page_keeps_known_rows_untouched()
+        {
+            var unitOfWork = new InMemoryTranslationUnitOfWork();
+            unitOfWork.Seed("Khoản thu");
+
+            await DiscoverOnPageAsync(unitOfWork, null, "Khoản thu");
+
+            Assert.Null(unitOfWork.Rows.Single().Pages);
+            Assert.Equal(0, unitOfWork.Commits);
+        }
+
+        /// <summary>Danh sách trang trả về cho frontend dạng mảng.</summary>
+        [Fact]
+        public async Task Query_returns_pages_as_list()
+        {
+            var unitOfWork = new InMemoryTranslationUnitOfWork();
+            unitOfWork.Seed("Khoản thu");
+            unitOfWork.Rows[0].Pages = "/reports,/incomes";
+
+            var result = await new GetTranslationsHandler(unitOfWork).Handle(new GetTranslationsQuery(), CancellationToken.None);
+
+            Assert.Equal(["/reports", "/incomes"], result.Data!.Single().Pages);
+        }
+
+        /// <summary>Trang phải là đường dẫn bắt đầu bằng "/", không có dấu phẩy, không quá dài; bỏ trống được.</summary>
+        [Theory]
+        [InlineData(null, true)]
+        [InlineData("/reports", true)]
+        [InlineData("reports", false)]
+        [InlineData("/a,/b", false)]
+        public void Discover_validator_checks_page(string? page, bool valid)
+        {
+            Assert.Equal(valid, new DiscoverTranslationsValidator().Validate(
+                new DiscoverTranslationsCommand { Sources = ["Khoản thu"], Page = page }).IsValid);
+            Assert.False(new DiscoverTranslationsValidator().Validate(
+                new DiscoverTranslationsCommand { Sources = ["Khoản thu"], Page = "/" + new string('a', Translation.PageMaxLength) }).IsValid);
+        }
+        /// <summary>Lưu bản dịch ghi lịch sử cho chữ đổi bản dịch / cờ bỏ qua (trước → sau); không đổi gì thì không ghi.</summary>
+        [Fact]
+        public async Task Save_logs_history_only_for_real_changes()
+        {
+            var unitOfWork = new InMemoryTranslationUnitOfWork();
+            unitOfWork.Seed("Tổng cộng", "Summe");
+            unitOfWork.Seed("Khoản thu", "Einnahmen");
+            unitOfWork.Seed("Mina Store");
+
+            await SaveAsync(unitOfWork,
+                new TranslationRequest { Source = "Tổng cộng", De = " Gesamt " },
+                new TranslationRequest { Source = "Khoản thu", De = "Einnahmen" },
+                new TranslationRequest { Source = "Mina Store", Ignored = true },
+                new TranslationRequest { Source = "Chữ mới" });
+
+            Assert.Equal(2, unitOfWork.AuditLogs.Count);
+            var renamed = unitOfWork.AuditLogs.Single(x => x.Label == "Tổng cộng");
+            Assert.Equal((AuditActions.EntityTranslation, AuditActions.Update, 0L), (renamed.EntityType, renamed.Action, renamed.EntityId));
+            Assert.Contains("\"de\":{\"from\":\"Summe\",\"to\":\"Gesamt\"}", renamed.Changes);
+            Assert.Contains("\"ignored\":{\"from\":\"false\",\"to\":\"true\"}", unitOfWork.AuditLogs.Single(x => x.Label == "Mina Store").Changes);
         }
     }
 }

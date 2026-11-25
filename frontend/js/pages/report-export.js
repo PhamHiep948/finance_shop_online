@@ -40,12 +40,8 @@ async function loadLibs(list) {
 
 // ---------------------------------------------------------------- Tính toán dùng chung
 
-/** Nhãn kỳ báo cáo "dd/MM/yyyy – dd/MM/yyyy" hoặc "Tất cả kỳ". */
-const periodLabel = (r) => (r.from || r.to ? `${dmy(r.from) || "…"} – ${dmy(r.to) || "…"}` : "Tất cả kỳ");
-/** Tên file báo cáo theo kỳ, ví dụ bao-cao-tai-chinh_2026-01-01_2026-03-31.xlsx. */
+/** Tên file báo cáo theo kỳ, ví dụ bao-cao-tai-chinh_2026-01-01_2026-03-31.xlsx (`ext` gồm cả hậu tố ngôn ngữ như de.xlsx). */
 const reportFileName = (r, ext) => `bao-cao-tai-chinh_${r.from || "tat-ca"}_${r.to || "tat-ca"}.${ext}`;
-/** Thời điểm xuất (giờ, ngày) dạng Việt Nam. */
-const nowLabel = () => new Date().toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
 /** Tỷ lệ phần trăm của part trên total (total = 0 thì 0). */
 const pctOf = (part, total) => (total ? (part / total) * 100 : 0);
 /** Định dạng phần trăm 1 chữ số thập phân, dấu phẩy: "12,5%". */
@@ -132,74 +128,130 @@ function downloadBlob(blob, name) {
 
 // ---------------------------------------------------------------- Excel
 
-/** Các sheet chọn được khi xuất Excel: [khóa, tên sheet]. */
-const EXCEL_SHEETS = [
-  ["overview", "Tổng quan"], ["daily", "Theo ngày"], ["cats", "Theo loại"], ["top", "Top sản phẩm"],
-  ["inc", "Khoản thu"], ["exp", "Khoản chi"],
-];
+/** Các sheet chọn được khi xuất Excel: [khóa, tên sheet tiếng Việt, tên sheet tiếng Đức]. */
+const EXCEL_SHEETS = [["inc", "Khoản thu", "Einnahmen"], ["exp", "Khoản chi", "Ausgaben"]];
 
 /**
- * Cột chọn được của sheet Khoản thu. `fmt`: money / date / int / pctRaw; `sum`: dòng tổng cộng cột này;
- * `count`: dòng tổng ghi số khoản; `extra`: cột thêm, không chọn sẵn.
+ * Cột chọn được của sheet Khoản thu. `header` / `de`: tên cột tiếng Việt / tiếng Đức; `fmt`: money / date / int /
+ * pctRaw; `sum`: dòng tổng cộng cột này; `count`: dòng tổng ghi số khoản; `extra`: cột thêm, không chọn sẵn.
  */
 const EXCEL_INCOME_COLS = [
-  { key: "date", header: "Ngày", fmt: "date", width: 12 },
-  { key: "order", header: "Mã đơn", width: 14 },
-  { key: "desc", header: "Sản phẩm / nội dung", width: 34, count: true },
-  { key: "cat", header: "Nhóm sản phẩm", width: 16 },
-  { key: "channel", header: "Kênh bán", width: 16 },
-  { key: "region", header: "Khu vực", width: 12 },
-  { key: "qty", header: "SL", fmt: "int", width: 6, sum: true },
-  { key: "unit", header: "Đơn giá", fmt: "money", width: 12 },
-  { key: "item", header: "Giá bán", fmt: "money", width: 13, sum: true },
-  { key: "discount", header: "Giảm giá", fmt: "money", width: 12, sum: true },
-  { key: "subtotal", header: "Thành tiền", fmt: "money", width: 13, sum: true },
-  { key: "ship", header: "Vận chuyển", fmt: "money", width: 12, sum: true },
-  { key: "before", header: "Trước thuế", fmt: "money", width: 14, sum: true },
-  { key: "taxPct", header: "% thuế", fmt: "pctRaw", width: 8 },
-  { key: "tax", header: "Thuế", fmt: "money", width: 12, sum: true },
-  { key: "after", header: "Sau thuế", fmt: "money", width: 14, sum: true },
-  { key: "costBefore", header: "Xưởng / ship trước thuế", fmt: "money", width: 15, sum: true },
-  { key: "costTax", header: "Thuế xưởng / ship", fmt: "money", width: 13, sum: true },
-  { key: "cost", header: "Xưởng / ship sau thuế", fmt: "money", width: 15, sum: true },
-  { key: "profit", header: "Lợi nhuận", fmt: "money", width: 14, sum: true },
-  { key: "note", header: "Ghi chú", width: 28 },
-  { key: "source", header: "Nguồn", width: 12, extra: true },
-  { key: "ref", header: "Mã tham chiếu", width: 18, extra: true },
-  { key: "currency", header: "Lưu bằng", width: 9, extra: true },
+  { key: "date", header: "Ngày", de: "Datum", fmt: "date", width: 12 },
+  { key: "order", header: "Mã đơn", de: "Bestellnr.", width: 14 },
+  { key: "desc", header: "Sản phẩm / nội dung", de: "Produkt / Beschreibung", width: 34, count: true },
+  { key: "cat", header: "Nhóm sản phẩm", de: "Produktgruppe", width: 16 },
+  { key: "channel", header: "Kênh bán", de: "Verkaufskanal", width: 16 },
+  { key: "region", header: "Khu vực", de: "Region", width: 12 },
+  { key: "qty", header: "SL", de: "Menge", fmt: "int", width: 7, sum: true },
+  { key: "unit", header: "Đơn giá", de: "Stückpreis", fmt: "money", width: 12 },
+  { key: "item", header: "Giá bán", de: "Verkaufspreis", fmt: "money", width: 13, sum: true },
+  { key: "discount", header: "Giảm giá", de: "Rabatt", fmt: "money", width: 12, sum: true },
+  { key: "subtotal", header: "Thành tiền", de: "Zwischensumme", fmt: "money", width: 14, sum: true },
+  { key: "ship", header: "Vận chuyển", de: "Versand", fmt: "money", width: 12, sum: true },
+  { key: "before", header: "Trước thuế", de: "Netto", fmt: "money", width: 14, sum: true },
+  { key: "taxPct", header: "% thuế", de: "MwSt. %", fmt: "pctRaw", width: 9 },
+  { key: "tax", header: "Thuế", de: "MwSt.", fmt: "money", width: 12, sum: true },
+  { key: "after", header: "Sau thuế", de: "Brutto", fmt: "money", width: 14, sum: true },
+  { key: "costBefore", header: "Xưởng / ship trước thuế", de: "Werkstatt / Versand netto", fmt: "money", width: 16, sum: true },
+  { key: "costTax", header: "Thuế xưởng / ship", de: "MwSt. Werkstatt / Versand", fmt: "money", width: 15, sum: true },
+  { key: "cost", header: "Xưởng / ship sau thuế", de: "Werkstatt / Versand brutto", fmt: "money", width: 16, sum: true },
+  { key: "profit", header: "Lợi nhuận", de: "Gewinn", fmt: "money", width: 14, sum: true },
+  { key: "note", header: "Ghi chú", de: "Notiz", width: 28 },
+  { key: "source", header: "Nguồn", de: "Quelle", width: 14, extra: true },
+  { key: "ref", header: "Mã tham chiếu", de: "Referenz", width: 18, extra: true },
+  { key: "currency", header: "Lưu bằng", de: "Gespeichert in", width: 12, extra: true },
 ];
 
 /** Cột chọn được của sheet Khoản chi (cùng quy ước với EXCEL_INCOME_COLS). */
 const EXCEL_EXPENSE_COLS = [
-  { key: "date", header: "Ngày", fmt: "date", width: 12 },
-  { key: "desc", header: "Nội dung", width: 34, count: true },
-  { key: "cat", header: "Loại chi", width: 22 },
-  { key: "payee", header: "Bên nhận", width: 22 },
-  { key: "scope", header: "Phạm vi", width: 11 },
-  { key: "method", header: "Phương thức", width: 14 },
-  { key: "before", header: "Trước thuế", fmt: "money", width: 14, sum: true },
-  { key: "taxPct", header: "% thuế", fmt: "pctRaw", width: 8 },
-  { key: "tax", header: "Thuế", fmt: "money", width: 12, sum: true },
-  { key: "after", header: "Sau thuế", fmt: "money", width: 14, sum: true },
-  { key: "note", header: "Ghi chú", width: 28 },
-  { key: "order", header: "Mã đơn", width: 14, extra: true },
-  { key: "invoice", header: "ID hóa đơn", width: 18, extra: true },
-  { key: "source", header: "Nguồn", width: 12, extra: true },
-  { key: "currency", header: "Lưu bằng", width: 9, extra: true },
+  { key: "date", header: "Ngày", de: "Datum", fmt: "date", width: 12 },
+  { key: "desc", header: "Nội dung", de: "Beschreibung", width: 34, count: true },
+  { key: "cat", header: "Loại chi", de: "Ausgabenart", width: 22 },
+  { key: "payee", header: "Bên nhận", de: "Empfänger", width: 22 },
+  { key: "scope", header: "Phạm vi", de: "Bereich", width: 12 },
+  { key: "method", header: "Phương thức", de: "Zahlungsart", width: 14 },
+  { key: "before", header: "Trước thuế", de: "Netto", fmt: "money", width: 14, sum: true },
+  { key: "taxPct", header: "% thuế", de: "MwSt. %", fmt: "pctRaw", width: 9 },
+  { key: "tax", header: "Thuế", de: "MwSt.", fmt: "money", width: 12, sum: true },
+  { key: "after", header: "Sau thuế", de: "Brutto", fmt: "money", width: 14, sum: true },
+  { key: "note", header: "Ghi chú", de: "Notiz", width: 28 },
+  { key: "order", header: "Mã đơn", de: "Bestellnr.", width: 14, extra: true },
+  { key: "invoice", header: "ID hóa đơn", de: "Rechnungs-ID", width: 18, extra: true },
+  { key: "source", header: "Nguồn", de: "Quelle", width: 14, extra: true },
+  { key: "currency", header: "Lưu bằng", de: "Gespeichert in", width: 12, extra: true },
 ];
+
+/**
+ * Bản tiếng Đức có sẵn của chữ trong file Excel (tiêu đề, dòng tổng, bộ lọc, tên kênh / khu vực / phương thức / nguồn,
+ * tên loại có sẵn của hệ thống). {0}, {1}… là chỗ chèn số liệu.
+ */
+const EXCEL_DE = {
+  "DANH SÁCH KHOẢN THU": "EINNAHMENLISTE",
+  "DANH SÁCH KHOẢN CHI": "AUSGABENLISTE",
+  "Kỳ báo cáo: {0}": "Berichtszeitraum: {0}",
+  "Tiền tệ: {0}": "Währung: {0}",
+  "Xuất lúc {0}": "Exportiert am {0}",
+  "Tất cả kỳ": "Alle Zeiträume",
+  "Tổng cộng": "Summe",
+  "{0} khoản": "{0} Posten",
+  "Tất cả giao dịch": "Alle Buchungen",
+  "Chỉ khoản thu": "Nur Einnahmen",
+  "Chỉ khoản chi": "Nur Ausgaben",
+  "Nhóm: {0}": "Gruppe: {0}",
+  "Loại: {0}": "Kategorien: {0}",
+  "Nguồn: {0}": "Quelle: {0}",
+  "Nhập tay": "Manuell",
+  "Từ khoản thu": "Aus Einnahme",
+  "Trong EU": "Innerhalb der EU",
+  "Ngoài EU": "Außerhalb der EU",
+  "Thẻ tín dụng": "Kreditkarte",
+  "Chuyển khoản": "Überweisung",
+  "Tiền mặt": "Bargeld",
+  "Chưa phân nhóm": "Ohne Gruppe",
+  "Bán hàng": "Verkauf",
+  "Thu khác": "Sonstige Einnahmen",
+  "Nguyên vật liệu": "Material",
+  "Bao bì / đóng gói": "Verpackung",
+  "Vận chuyển": "Versand",
+  "Quảng cáo": "Werbung",
+  "Phí dịch vụ": "Servicegebühren",
+  "Lương nhân viên": "Löhne",
+  "Điện / nước / Internet": "Strom / Wasser / Internet",
+  "Thuê mặt bằng": "Miete",
+  "Công cụ / thiết bị": "Werkzeug / Geräte",
+  "Chi khác": "Sonstige Ausgaben",
+  "Tiền xưởng": "Werkstattkosten",
+  "Phí ship": "Versandkosten",
+  "Nội địa": "Inland",
+  "Quốc tế": "International",
+};
+
+/**
+ * Hàm dịch chữ của file Excel theo ngôn ngữ `lang`: `t(vi, a, b…)` trả chữ tiếng Việt `vi`, hoặc khi `lang` = "de" thì
+ * lấy bản dịch admin đã nhập ở trang Bản dịch, chưa có thì bản có sẵn trong EXCEL_DE, vẫn không có thì giữ tiếng Việt
+ * (tên người dùng tự đặt không có bản dịch nên giữ nguyên). Sau đó thay {0}, {1}… bằng số liệu.
+ */
+function excelTextFn(lang) {
+  return (vi, ...args) => {
+    const de = lang === "de" ? i18n.dict.get(i18nNormalize(vi)) || EXCEL_DE[vi] : null;
+    return i18nFill(de || vi, args);
+  };
+}
 
 /** Khóa các cột chọn sẵn (bỏ cột thêm) của một danh sách cột Excel. */
 const excelDefaultCols = (defs) => defs.filter((c) => !c.extra).map((c) => c.key);
 
 /**
- * Xuất báo cáo ra file Excel nhiều sheet: Tổng quan, Theo ngày, Theo loại, Top sản phẩm, Khoản thu chi tiết, Khoản
- * chi chi tiết. `opts` (xuất tùy chọn): `sheets` = khóa các sheet cần xuất, `incCols` / `expCols` = khóa các cột của
- * sheet Khoản thu / Khoản chi; bỏ trống = xuất đủ như mặc định. Lợi nhuận và biên lợi nhuận dùng công thức Excel để
- * sửa số trong Excel vẫn tự tính lại. Ở các sheet chi tiết, mỗi số quy đổi theo tỷ giá tháng của chính dòng đó (tiền
- * xưởng / ship: tháng của ngày chi). Không còn sheet nào để xuất thì báo lỗi.
+ * Xuất báo cáo ra file Excel gồm sheet Khoản thu và sheet Khoản chi. `opts`: `sheets` = khóa các sheet cần xuất,
+ * `incCols` / `expCols` = khóa các cột của từng sheet (bỏ trống = đủ sheet, các cột chính), `lang` = "vi" / "de"
+ * (ngôn ngữ của tiêu đề, tên cột, nhãn; dữ liệu người dùng như tên sản phẩm, ghi chú giữ nguyên). Mỗi số quy đổi theo
+ * tỷ giá tháng của chính dòng đó (tiền xưởng / ship: tháng của ngày chi); dòng tổng cộng dùng công thức SUM để sửa số
+ * trong Excel vẫn tự tính lại. Không còn sheet nào để xuất thì báo lỗi.
  */
 async function exportReportExcel(r, opts = {}) {
   await loadLibs(EXPORT_LIBS.excel);
+  const lang = opts.lang === "de" ? "de" : "vi";
+  const t = excelTextFn(lang);
   const wb = new ExcelJS.Workbook();
   wb.creator = "Mina Store";
   wb.created = new Date();
@@ -209,173 +261,100 @@ async function exportReportExcel(r, opts = {}) {
   const thin = { style: "thin", color: { argb: argb(RC.line) } };
   const border = { top: thin, left: thin, bottom: thin, right: thin };
   const moneyFmt = r.ccy === "EUR" ? '#,##0.00 "€";[Red]-#,##0.00 "€"' : '"$"#,##0.00;[Red]-"$"#,##0.00';
-  const pctFmt = "0.0%";
-  const dateFmt = "dd/mm/yyyy";
+  const FMT = { money: moneyFmt, date: lang === "de" ? "dd.mm.yyyy" : "dd/mm/yyyy", int: "0", pctRaw: '0"%"' };
+  const ALIGN = { date: "left", int: "center", pctRaw: "center" };
   const v = (n) => round2(toDisplay(n, r.ccy));
   const asDate = (iso) => {
     const [y, m, d] = String(iso).split("-").map(Number);
     return new Date(Date.UTC(y, m - 1, d));
   };
   const col = (n) => String.fromCharCode(64 + n);
+  const want = (key) => !opts.sheets || opts.sheets.includes(key);
+  const sheetName = (key) => EXCEL_SHEETS.find(([k]) => k === key)[lang === "de" ? 2 : 1];
 
-  /** Tiêu đề 3 dòng đầu mỗi sheet. */
+  const f = r.filter || {};
+  const filterText = r.filter
+    ? [
+        { INCOME: t("Chỉ khoản thu"), EXPENSE: t("Chỉ khoản chi") }[f.kind] || t("Tất cả giao dịch"),
+        f.group ? t("Nhóm: {0}", f.group) : f.cats?.length ? t("Loại: {0}", f.cats.map((c) => t(c)).join(", ")) : "",
+        f.src ? t("Nguồn: {0}", t(sourceLabel(f.src))) : "",
+      ].filter(Boolean).join(" · ")
+    : r.filterLabel;
+  const day = (iso) => (lang === "de" ? dmy(iso).replace(/\//g, ".") : dmy(iso));
+  const period = r.from || r.to ? `${day(r.from) || "…"} – ${day(r.to) || "…"}` : t("Tất cả kỳ");
+  const exportedAt = new Date().toLocaleString(lang === "de" ? "de-DE" : "vi-VN",
+    { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+
+  /** Tiêu đề 2 dòng đầu sheet: tên cửa hàng + tên danh sách, rồi kỳ báo cáo, tiền tệ, bộ lọc, thời điểm xuất. */
   function sheetTitle(ws, title, width) {
     ws.mergeCells(1, 1, 1, width);
-    const t = ws.getCell(1, 1);
-    t.value = `MINA STORE — ${title}`;
-    t.font = { bold: true, size: 14, color: { argb: "FFFFFFFF" } };
-    t.fill = fill(RC.primary);
-    t.alignment = { vertical: "middle", indent: 1 };
+    const head = ws.getCell(1, 1);
+    head.value = `MINA STORE — ${t(title)}`;
+    head.font = { bold: true, size: 14, color: { argb: "FFFFFFFF" } };
+    head.fill = fill(RC.primary);
+    head.alignment = { vertical: "middle", indent: 1 };
     ws.getRow(1).height = 30;
     ws.mergeCells(2, 1, 2, width);
-    const s = ws.getCell(2, 1);
-    s.value = `Kỳ báo cáo: ${periodLabel(r)}  ·  Tiền tệ: ${r.ccy}  ·  ${r.filterLabel}  ·  Xuất lúc ${nowLabel()}`;
-    s.font = { italic: true, size: 9, color: { argb: argb(RC.muted) } };
-    s.alignment = { indent: 1 };
+    const sub = ws.getCell(2, 1);
+    sub.value = [t("Kỳ báo cáo: {0}", period), t("Tiền tệ: {0}", r.ccy), filterText, t("Xuất lúc {0}", exportedAt)].join("  ·  ");
+    sub.font = { italic: true, size: 9, color: { argb: argb(RC.muted) } };
+    sub.alignment = { indent: 1 };
   }
 
   /**
-   * Vẽ một bảng bắt đầu từ `startRow`. `columns`: [{ header, width, fmt, align }].
-   * `rows`: mảng giá trị. `totals`: dòng tổng (giá trị hoặc { formula }). Trả về dòng kế tiếp còn trống.
+   * Một sheet danh sách chỉ gồm các cột `keys` (theo thứ tự trong `defs`): hàng tên cột ở dòng 4 (cố định khi cuộn, có
+   * nút lọc), mỗi khoản một dòng (dòng chẵn tô nền nhạt), cuối cùng là dòng tổng: cột tiền / số lượng cộng bằng công
+   * thức SUM theo đúng chữ cột sau khi bỏ bớt cột, cột có `count` ghi số khoản.
    */
-  function table(ws, startRow, columns, rows, totals, caption) {
-    let rowNo = startRow;
-    if (caption) {
-      const c = ws.getCell(rowNo, 1);
-      c.value = caption;
-      c.font = { bold: true, size: 11, color: { argb: argb(RC.ink) } };
-      rowNo += 1;
-    }
-    const head = ws.getRow(rowNo);
-    columns.forEach((c, i) => {
+  function detailSheet(key, title, defs, keys, rows) {
+    const cols = defs.filter((c) => keys.includes(c.key));
+    if (!cols.length) return;
+    const ws = wb.addWorksheet(sheetName(key), { views: [{ state: "frozen", ySplit: 4, showGridLines: false }] });
+    cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.width; });
+    sheetTitle(ws, title, cols.length);
+    const align = (c) => ALIGN[c.fmt] || (c.fmt ? "right" : "left");
+    const headerRow = 4;
+    const head = ws.getRow(headerRow);
+    cols.forEach((c, i) => {
       const cell = head.getCell(i + 1);
-      cell.value = c.header;
+      cell.value = lang === "de" ? c.de : c.header;
       cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
       cell.fill = fill(RC.ink);
       cell.border = border;
-      cell.alignment = { vertical: "middle", horizontal: c.align || (c.fmt ? "right" : "left"), wrapText: true };
+      cell.alignment = { vertical: "middle", horizontal: align(c), wrapText: true };
     });
-    head.height = 22;
-    const headerRow = rowNo;
-    rows.forEach((values, idx) => {
-      rowNo += 1;
-      const row = ws.getRow(rowNo);
-      values.forEach((val, i) => {
-        const cell = row.getCell(i + 1);
-        cell.value = val;
+    head.height = 30;
+    rows.forEach((row, idx) => {
+      const line = ws.getRow(headerRow + 1 + idx);
+      cols.forEach((c, i) => {
+        const cell = line.getCell(i + 1);
+        cell.value = row[c.key] === undefined ? null : row[c.key];
         cell.border = border;
-        if (columns[i].fmt) cell.numFmt = columns[i].fmt;
-        cell.alignment = { vertical: "middle", horizontal: columns[i].align || (columns[i].fmt ? "right" : "left") };
+        if (c.fmt) cell.numFmt = FMT[c.fmt];
+        cell.alignment = { vertical: "middle", horizontal: align(c) };
         if (idx % 2 === 1) cell.fill = fill(RC.soft);
       });
     });
-    if (totals) {
-      rowNo += 1;
-      const row = ws.getRow(rowNo);
-      totals.forEach((val, i) => {
-        const cell = row.getCell(i + 1);
-        cell.value = typeof val === "function" ? val(headerRow + 1, rowNo - 1) : val;
-        cell.font = { bold: true, color: { argb: argb(RC.ink) } };
-        cell.fill = fill(RC.primarySoft);
-        cell.border = { ...border, top: { style: "medium", color: { argb: argb(RC.primary) } } };
-        if (columns[i].fmt) cell.numFmt = columns[i].fmt;
-        cell.alignment = { horizontal: columns[i].align || (columns[i].fmt ? "right" : "left") };
-      });
-    }
-    return { next: rowNo + 2, headerRow, lastRow: rowNo };
-  }
-  const sumOf = (c) => (first, last) => ({ formula: `SUM(${c}${first}:${c}${last})` });
-  const setWidths = (ws, widths) => widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
-
-  const FMT = { money: moneyFmt, date: dateFmt, int: "0", pctRaw: '0"%"' };
-  const ALIGN = { date: "left", int: "center", pctRaw: "center" };
-  const want = (key) => !opts.sheets || opts.sheets.includes(key);
-
-  /**
-   * Một sheet danh sách chi tiết chỉ gồm các cột `keys` (theo thứ tự trong `defs`). Dòng tổng cộng các cột tiền / số
-   * lượng bằng công thức SUM theo đúng chữ cột sau khi bỏ bớt cột; cột có `count` ghi số khoản.
-   */
-  function detailSheet(name, title, defs, keys, rows) {
-    const cols = defs.filter((c) => keys.includes(c.key));
-    if (!cols.length) return;
-    const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 4, showGridLines: false }] });
-    setWidths(ws, cols.map((c) => c.width));
-    sheetTitle(ws, title, cols.length);
-    const columns = cols.map((c) => ({ header: c.header, fmt: FMT[c.fmt], align: ALIGN[c.fmt] }));
-    const values = rows.map((row) => cols.map((c) => (row[c.key] === undefined ? null : row[c.key])));
-    const totals = cols.map((c, i) => (c.sum ? sumOf(col(i + 1)) : c.count ? `${rows.length} khoản` : i === 0 ? "Tổng cộng" : ""));
-    const t = table(ws, 4, columns, values, totals);
-    ws.autoFilter = { from: "A4", to: `${col(cols.length)}${t.lastRow - 1}` };
+    const first = headerRow + 1;
+    const last = headerRow + rows.length;
+    const totalRow = ws.getRow(last + 1);
+    cols.forEach((c, i) => {
+      const cell = totalRow.getCell(i + 1);
+      cell.value = c.sum ? { formula: `SUM(${col(i + 1)}${first}:${col(i + 1)}${last})` }
+        : c.count ? t("{0} khoản", rows.length) : i === 0 ? t("Tổng cộng") : "";
+      cell.font = { bold: true, color: { argb: argb(RC.ink) } };
+      cell.fill = fill(RC.primarySoft);
+      cell.border = { ...border, top: { style: "medium", color: { argb: argb(RC.primary) } } };
+      if (c.fmt) cell.numFmt = FMT[c.fmt];
+      cell.alignment = { horizontal: align(c) };
+    });
+    ws.autoFilter = { from: `A${headerRow}`, to: `${col(cols.length)}${last}` };
   }
 
-  const incCats = groupCategories(r.inc, INCOME_CATEGORIES);
-  const expCats = groupCategories(r.exp, EXPENSE_CATEGORIES);
-
-  // ---- 1. Tổng quan
-  if (want("overview")) {
-    const ov = wb.addWorksheet("Tổng quan", { views: [{ showGridLines: false }] });
-    setWidths(ov, [34, 20, 20, 20, 14]);
-    sheetTitle(ov, "BÁO CÁO TÀI CHÍNH", 5);
-    const next = table(ov, 4, [{ header: "Chỉ tiêu" }, { header: "Giá trị", fmt: moneyFmt }], [
-      ["Tổng doanh thu (trước thuế)", v(r.tin)],
-      ["Tổng chi phí (trước thuế)", v(r.tex)],
-      ["Lợi nhuận ròng", v(r.profit)],
-      ["Doanh thu TB / khoản thu", v(r.averageIncome)],
-      ["Thuế đầu ra ước tính", v(r.incomeTax)],
-    ], null, "Chỉ tiêu chính").next;
-    const cnt = ov.getRow(next - 1);
-    cnt.getCell(1).value = `Số giao dịch: ${r.inc.length + r.exp.length} (${r.inc.length} khoản thu, ${r.exp.length} khoản chi)`;
-    cnt.getCell(1).font = { italic: true, color: { argb: argb(RC.muted) } };
-    const monthRows = r.monthly.map((x) => [`Tháng ${Number(x.key.slice(5))}/${x.key.slice(0, 4)}`, v(x.income), v(x.expense), null, null]);
-    const mt = table(ov, next + 1, [
-      { header: "Tháng" }, { header: "Doanh thu", fmt: moneyFmt }, { header: "Chi phí", fmt: moneyFmt },
-      { header: "Lợi nhuận", fmt: moneyFmt }, { header: "Biên LN", fmt: pctFmt },
-    ], monthRows, ["Tổng cộng", sumOf("B"), sumOf("C"), sumOf("D"),
-      (first, last) => ({ formula: `IF(B${last + 1}=0,0,D${last + 1}/B${last + 1})` })], "Tổng hợp theo tháng");
-    for (let i = mt.headerRow + 1; i < mt.lastRow; i++) {
-      ov.getCell(`D${i}`).value = { formula: `B${i}-C${i}` };
-      ov.getCell(`E${i}`).value = { formula: `IF(B${i}=0,0,D${i}/B${i})` };
-    }
-  }
-
-  // ---- 2. Theo ngày
-  if (want("daily")) {
-    const dailySheet = wb.addWorksheet("Theo ngày", { views: [{ state: "frozen", ySplit: 4, showGridLines: false }] });
-    setWidths(dailySheet, [16, 18, 18, 18]);
-    sheetTitle(dailySheet, "THU CHI THEO NGÀY", 4);
-    const dt = table(dailySheet, 4, [
-      { header: "Ngày", fmt: dateFmt, align: "left" }, { header: "Thu", fmt: moneyFmt }, { header: "Chi", fmt: moneyFmt }, { header: "Chênh lệch", fmt: moneyFmt },
-    ], r.daily.map((d) => [asDate(d.d), v(d.income), v(d.expense), null]), ["Tổng cộng", sumOf("B"), sumOf("C"), sumOf("D")]);
-    for (let i = dt.headerRow + 1; i < dt.lastRow; i++) dailySheet.getCell(`D${i}`).value = { formula: `B${i}-C${i}` };
-    dailySheet.autoFilter = { from: "A4", to: `D${dt.lastRow - 1}` };
-  }
-
-  // ---- 3. Theo loại
-  if (want("cats")) {
-    const catSheet = wb.addWorksheet("Theo loại", { views: [{ showGridLines: false }] });
-    setWidths(catSheet, [32, 12, 20, 14]);
-    sheetTitle(catSheet, "CƠ CẤU THEO LOẠI", 4);
-    const catCols = [{ header: "Loại" }, { header: "Số khoản", fmt: "0", align: "center" }, { header: "Số tiền", fmt: moneyFmt }, { header: "Tỷ trọng", fmt: pctFmt }];
-    const catRows = (list) => list.map((c) => [c.name, c.count, v(c.amount), c.pct / 100]);
-    const next = table(catSheet, 4, catCols, catRows(incCats), ["Tổng doanh thu", sumOf("B"), sumOf("C"), incCats.length ? 1 : 0], "Doanh thu theo loại thu").next;
-    table(catSheet, next, catCols, catRows(expCats), ["Tổng chi phí", sumOf("B"), sumOf("C"), expCats.length ? 1 : 0], "Chi phí theo loại chi");
-  }
-
-  // ---- 4. Top sản phẩm
-  if (want("top")) {
-    const topSheet = wb.addWorksheet("Top sản phẩm", { views: [{ showGridLines: false }] });
-    setWidths(topSheet, [6, 36, 10, 10, 18, 12]);
-    sheetTitle(topSheet, "TOP SẢN PHẨM BÁN CHẠY", 6);
-    table(topSheet, 4, [
-      { header: "#", align: "center" }, { header: "Sản phẩm" }, { header: "Số đơn", fmt: "0", align: "center" },
-      { header: "SL", fmt: "0", align: "center" }, { header: "Doanh thu", fmt: moneyFmt }, { header: "Tỷ trọng", fmt: pctFmt },
-    ], topProducts(r.inc).map((p, i) => [i + 1, p.name, p.orders, p.qty, v(p.amount), pctOf(p.amount, r.tin) / 100]));
-  }
-
-  // ---- 5. Khoản thu chi tiết
+  // ---- Khoản thu
   if (want("inc")) {
     const rows = [...r.inc].sort((a, b) => a.incomeDate.localeCompare(b.incomeDate)).map((x) => {
-      const t = pick3(x);
+      const p = pick3(x);
       const vd = (n) => toDisplay(n, r.ccy, x.incomeDate);
       const cost = costOf(x, store.expenses);
       const costDate = cost.items[0]?.expenseDate || x.incomeDate;
@@ -384,37 +363,38 @@ async function exportReportExcel(r, opts = {}) {
       const sub = subtotalOf(x);
       return {
         date: asDate(x.incomeDate), order: x.orderCode || "", desc: x.description,
-        cat: x.categoryId == null ? "" : catName(INCOME_CATEGORIES, x.categoryId),
-        channel: salesChannelLabel(x.salesChannel), region: saleRegionLabel(x.saleRegion), qty: Number(x.productQty) || null,
+        cat: x.categoryId == null ? "" : t(catName(INCOME_CATEGORIES, x.categoryId)),
+        channel: salesChannelLabel(x.salesChannel), region: t(saleRegionLabel(x.saleRegion)), qty: Number(x.productQty) || null,
         unit: x.unitPrice != null && x.unitPrice !== "" ? vd(x.unitPrice) : null, item: itemTotalOf(x) ? vd(itemTotalOf(x).value) : null,
         discount: vd(discountOf(x)?.value || 0), subtotal: sub != null ? vd(sub) : null, ship: vd(Number(x.shippingAmount) || 0),
-        before: vd(t.amount), taxPct: t.taxPercent, tax: round2(vd(t.after) - vd(t.amount)), after: vd(t.after),
+        before: vd(p.amount), taxPct: p.taxPercent, tax: round2(vd(p.after) - vd(p.amount)), after: vd(p.after),
         costBefore, costTax: costBefore == null ? null : round2(costAfter - costBefore), cost: costAfter,
         profit: vd(profitOf(x, store.expenses)), note: x.note || "",
-        source: sourceLabel(x.source), ref: x.referenceCode || "", currency: x.currency || "",
+        source: t(sourceLabel(x.source)), ref: x.referenceCode || "", currency: x.currency || "",
       };
     });
-    detailSheet("Khoản thu", "DANH SÁCH KHOẢN THU", EXCEL_INCOME_COLS, opts.incCols || excelDefaultCols(EXCEL_INCOME_COLS), rows);
+    detailSheet("inc", "DANH SÁCH KHOẢN THU", EXCEL_INCOME_COLS, opts.incCols || excelDefaultCols(EXCEL_INCOME_COLS), rows);
   }
 
-  // ---- 6. Khoản chi chi tiết
+  // ---- Khoản chi
   if (want("exp")) {
     const rows = [...r.exp].sort((a, b) => a.expenseDate.localeCompare(b.expenseDate)).map((x) => {
-      const t = pick3(x);
+      const p = pick3(x);
       return {
-        date: asDate(x.expenseDate), desc: x.description, cat: catName(EXPENSE_CATEGORIES, x.categoryId), payee: x.recipient || "",
-        scope: originScopeLabel(x.originScope), method: paymentMethodLabel(x.paymentMethod),
-        before: v(t.amount), taxPct: t.taxPercent, tax: v(t.tax), after: v(t.after), note: x.note || "",
-        order: x.orderCode || "", invoice: x.invoiceId || "", source: sourceLabel(x.source), currency: x.currency || "",
+        date: asDate(x.expenseDate), desc: x.description, cat: t(catName(EXPENSE_CATEGORIES, x.categoryId)), payee: x.recipient || "",
+        scope: t(originScopeLabel(x.originScope)), method: t(paymentMethodLabel(x.paymentMethod)),
+        before: v(p.amount), taxPct: p.taxPercent, tax: v(p.tax), after: v(p.after), note: x.note || "",
+        order: x.orderCode || "", invoice: x.invoiceId || "", source: t(sourceLabel(x.source)), currency: x.currency || "",
       };
     });
-    detailSheet("Khoản chi", "DANH SÁCH KHOẢN CHI", EXCEL_EXPENSE_COLS, opts.expCols || excelDefaultCols(EXCEL_EXPENSE_COLS), rows);
+    detailSheet("exp", "DANH SÁCH KHOẢN CHI", EXCEL_EXPENSE_COLS, opts.expCols || excelDefaultCols(EXCEL_EXPENSE_COLS), rows);
   }
 
   if (!wb.worksheets.length) throw new Error("Chọn ít nhất một sheet (hoặc một cột) để xuất.");
 
   const buffer = await wb.xlsx.writeBuffer();
-  downloadBlob(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), reportFileName(r, "xlsx"));
+  downloadBlob(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+    reportFileName(r, lang === "de" ? "de.xlsx" : "xlsx"));
 }
 
 // ---------------------------------------------------------------- Chữ của báo cáo PDF

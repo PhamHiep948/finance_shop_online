@@ -390,6 +390,7 @@ applyTheme();
 renderCcyToggle();
 renderLangToggle();
 i18nStart();
+i18nEditInit();
 initColumnResize();
 initBackToTop();
 onStoreChange(renderPage);

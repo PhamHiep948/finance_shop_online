@@ -13,6 +13,8 @@ namespace Fin.Domain.Finance.Entities
         public const int SourceMaxLength = 1000;
         public const int TextMaxLength = 2000;
         public const int DiscoverBatchMax = 300;
+        public const int PagesMaxLength = 500;
+        public const int PageMaxLength = 100;
 
         /// <summary>
         /// Khóa của dòng: SHA-256 của chữ gốc, vì chữ gốc quá dài để làm chỉ mục duy nhất trong MySQL (utf8mb4).
@@ -22,6 +24,11 @@ namespace Fin.Domain.Finance.Entities
         public string? De { get; set; }
         /// <summary>Admin chọn không dịch (dữ liệu shop lỡ gom từ màn hình, tên thương hiệu…); ẩn khỏi danh sách.</summary>
         public bool Ignored { get; set; }
+        /// <summary>
+        /// Các trang web đã hiện chữ này, dạng đường dẫn cách nhau bằng dấu phẩy ("/reports,/incomes"); dùng để mở đúng trang
+        /// khi admin muốn xem chữ nằm ở đâu. NULL = chưa ghi nhận trang nào (chữ gom trước khi có cột này).
+        /// </summary>
+        public string? Pages { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
 

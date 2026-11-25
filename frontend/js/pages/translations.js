@@ -2,6 +2,7 @@
 // Danh sách chữ do web tự gom khi hiển thị (i18n.js gửi lên /translations/discover). Báo cáo PDF hiện chưa dịch (luôn tiếng Việt).
 // Chữ gốc lưu dạng "Trang {0} / {1}". Trên trang này {0}, {1}… hiện thành ký hiệu tô màu [1], [2]… (chỗ web tự điền số);
 // admin gõ bản dịch kèm đúng các ký hiệu đó ("Seite [1] / [2]"), lúc lưu đổi ngược về {0}, {1}.
+// Mỗi chữ có nút mở trang chứa chữ đó ở tab mới; tab đó tự khoanh chữ cho admin / người khác xem chữ nằm ở đâu.
 /** Số dòng mỗi trang, và các chế độ xem (chưa dịch, đã dịch, bỏ qua, tất cả). */
 const TR_PAGE_SIZE = 20;
 const TR_VIEWS = [["todo", "Chưa dịch"], ["done", "Đã dịch"], ["ignored", "Bỏ qua"], ["all", "Tất cả"]];
@@ -52,6 +53,16 @@ function trDataKeys(records, titles = []) {
   titles.forEach(add);
   return keys;
 }
+
+/**
+ * Địa chỉ tab mới để xem chữ `source` ngay trên trang `page`: tham số tr = chữ cần khoanh, lang = ngôn ngữ hiện ở tab
+ * đó (chỉ cho tab đó, không đổi ngôn ngữ đã chọn ở tab đang dùng).
+ */
+const trSpotUrl = (source, page, lang) =>
+  `${location.pathname}?${new URLSearchParams({ lang, tr: source })}#${page}`;
+
+/** Tên trang để hiện trên nút (theo thanh breadcrumb), trang lạ thì hiện đường dẫn. */
+const trPageName = (page) => PAGE_METAS[page]?.breadcrumb || page;
 
 /** Các chữ chưa dịch thuộc `keys` (đã dịch / bỏ qua thì để nguyên: admin đã chủ động xử lý). */
 const trDataRows = (rows, keys) => rows.filter((x) => !x.de && !x.ignored && keys.has(i18nNormalize(x.source)));
@@ -145,6 +156,45 @@ const TranslationsPage = {
   },
 
   /**
+   * Dòng "Xem trên trang" dưới chữ gốc: mỗi trang đã hiện chữ một nút (mở tab mới, khoanh chữ đó). Danh sách trang lấy
+   * từ i18n.pages (gồm cả trang vừa ghi nhận trong lần dùng này). Chưa ghi nhận trang nào thì không hiện gì.
+   */
+  whereHtml(source) {
+    const pages = [...(i18n.pages.get(i18nNormalize(source)) || [])];
+    if (!pages.length) return "";
+    return `<div class="tr-where"><span class="muted">Xem trên trang:</span>${pages.map((p) => `
+      <button type="button" class="tr-where-btn" data-action="spot" data-src="${esc(source)}" data-page="${esc(p)}"
+        title="Mở trang ${esc(trPageName(p))} ở tab mới và khoanh chữ này">${esc(trPageName(p))} ${icon("external-link", 12)}</button>`).join("")}</div>`;
+  },
+
+  /**
+   * Chữ gốc của dòng. Đã biết chữ nằm ở trang nào thì bấm vào chữ là mở trang đầu tiên ở tab mới và khoanh chữ đó (như
+   * nút đầu tiên của dòng "Xem trên trang"); chưa biết thì chỉ hiện chữ.
+   */
+  sourceHtml(source, ex) {
+    const text = `<span class="tr-default">${trSourceHtml(source, ex)}</span>`;
+    const [first] = i18n.pages.get(i18nNormalize(source)) || [];
+    if (!first) return text;
+    return `<button type="button" class="tr-src-link" data-action="spot" data-src="${esc(source)}" data-page="${esc(first)}"
+      title="Bấm để mở trang ${esc(trPageName(first))} ở tab mới và khoanh chữ này">${text}</button>`;
+  },
+
+  /**
+   * Mở tab mới tới trang `page` và khoanh chữ `source`. Đã có bản dịch (đã lưu) thì tab mới hiện tiếng Đức để xem
+   * bản dịch nằm đúng chỗ, chưa dịch thì hiện tiếng Việt. Bản dịch của chữ này còn chưa lưu thì nhắc lưu trước, vì tab
+   * mới đọc từ điển đã lưu.
+   */
+  openSpot(source, page) {
+    const row = (this.rows || []).find((x) => x.source === source);
+    const d = this.draft[source];
+    if (row && d && (d.de.trim() !== (row.de || "") || d.ignored !== row.ignored)) {
+      toast("Bản dịch của chữ này chưa lưu. Bấm \"Lưu bản dịch\" trước để tab mới hiện đúng.");
+      return;
+    }
+    window.open(trSpotUrl(source, page, row?.de && !row.ignored ? "de" : "vi"), "_blank", "noopener");
+  },
+
+  /**
    * HTML danh sách dòng của trang hiện tại kèm phân trang. Bấm "Bỏ qua" làm danh sách ngắn lại nên trang đang xem có
    * thể không còn: lùi về trang cuối.
    */
@@ -167,7 +217,8 @@ const TranslationsPage = {
           return `
             <div class="tr-row${d.de.trim() ? "" : " is-missing"}${d.ignored ? " is-ignored" : ""}">
               <div class="tr-src">
-                <span class="tr-default">${trSourceHtml(x.source, ex)}</span>
+                ${this.sourceHtml(x.source, ex)}
+                ${this.whereHtml(x.source)}
               </div>
               <label class="tr-cell"><span>Deutsch</span>
                 <textarea data-src="${esc(x.source)}" rows="2" maxlength="2000" placeholder="${ex.length ? `Nhập tiếng Đức, đặt ${esc(ex.join(", "))} vào chỗ có số` : "Nhập tiếng Đức…"}"${d.ignored ? " disabled" : ""}>${esc(trShow(d.de, ex))}</textarea>
@@ -243,6 +294,7 @@ const TranslationsPage = {
           this.refreshList();
           root.querySelector('[data-slot="tr-rows"]').scrollIntoView({ block: "start", behavior: "smooth" });
         }
+        else if (a === "spot") this.openSpot(el.dataset.src, el.dataset.page);
         else if (a === "view") { this.view = el.dataset.view; this.page = 1; this.render(root); }
         else if (a === "ignore") {
           const d = this.draft[el.dataset.src];

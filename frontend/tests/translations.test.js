@@ -5,7 +5,10 @@ const { loadScripts } = require("./load");
 
 /** Trang Bản dịch với `n` chữ chưa dịch (và các dòng thêm `extra`). */
 function setup(n, extra = []) {
-  const { TranslationsPage, TR_PAGE_SIZE } = loadScripts(["js/format.js", "js/pages/translations.js"])(["TranslationsPage", "TR_PAGE_SIZE"]);
+  const { TranslationsPage, TR_PAGE_SIZE, i18n, trSpotUrl } = loadScripts(
+    ["js/format.js", "js/store.js", "js/i18n.js", "js/pages/translations.js"],
+    { api: async () => [], URLSearchParams, location: { pathname: "/", search: "", hash: "" }, PAGE_METAS: { "/reports": { breadcrumb: "Báo cáo" } } },
+  )(["TranslationsPage", "TR_PAGE_SIZE", "i18n", "trSpotUrl"]);
   const rows = [
     ...Array.from({ length: n }, (_, i) => ({ source: `Chữ ${String(i + 1).padStart(2, "0")}`, de: null, ignored: false })),
     ...extra,
@@ -14,7 +17,7 @@ function setup(n, extra = []) {
     rows, q: "", view: "todo", page: 1,
     draft: Object.fromEntries(rows.map((x) => [x.source, { de: x.de || "", ignored: x.ignored }])),
   });
-  return { page: TranslationsPage, size: TR_PAGE_SIZE };
+  return { page: TranslationsPage, size: TR_PAGE_SIZE, i18n, trSpotUrl };
 }
 
 /** Số dòng trong HTML danh sách. */
@@ -112,4 +115,24 @@ test("tên sản phẩm / dữ liệu đã lỡ gom thì bị bỏ khỏi danh s
     { source: "Tổng thu", de: "", ignored: false },
   ];
   assert.deepEqual(trDataRows(rows, keys).map((x) => x.source), ["Lily Flower {0} cm", "DHL Express", "Handmade Rose Necklace"]);
+});
+
+test("mỗi chữ có nút mở đúng trang đã hiện chữ, bấm vào chữ mở trang đầu tiên; chưa biết trang thì không hiện dòng Xem trên trang", () => {
+  const { page, i18n } = setup(2);
+  i18n.pages = new Map([["Chữ 01", new Set(["/reports", "/lạ"])]]);
+  const html = page.rowsHtml();
+  assert.match(html, /data-action="spot" data-src="Chữ 01" data-page="\/reports"[^>]*>Báo cáo/);
+  assert.match(html, /data-page="\/lạ"[^>]*>\/lạ/);
+  assert.equal((html.match(/class="tr-where"/g) || []).length, 1);
+  assert.match(html, /class="tr-src-link" data-action="spot" data-src="Chữ 01" data-page="\/reports"/);
+  assert.equal((html.match(/tr-src-link/g) || []).length, 1);
+});
+
+test("địa chỉ tab xem chữ: ngôn ngữ và chữ cần khoanh nằm trước dấu #, trang sau dấu #", () => {
+  const { trSpotUrl } = setup(0);
+  const url = trSpotUrl("Trang {0} / {1}", "/reports", "de");
+  assert.ok(url.endsWith("#/reports"));
+  const qs = new URLSearchParams(url.slice(url.indexOf("?") + 1, url.indexOf("#")));
+  assert.equal(qs.get("lang"), "de");
+  assert.equal(qs.get("tr"), "Trang {0} / {1}");
 });
