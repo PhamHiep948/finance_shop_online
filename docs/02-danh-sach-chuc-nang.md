@@ -14,6 +14,7 @@
 | F10 | Lịch sử chỉnh sửa | `#/history` | Có |
 | F11 | Thùng rác (30 ngày) | `#/trash` | Có |
 | F12 | Khóa sổ theo quý / tháng | toàn ứng dụng | Có |
+| F13 | Trợ lý hỏi đáp (AI: Claude / Gemini / OpenAI) | nút tròn góc dưới phải (mọi trang) | Đang làm (chưa đọc dữ liệu) |
 
 ## F01 Tổng quan
 
@@ -73,3 +74,11 @@ Lọc theo thời gian, loại giao dịch, nguồn, **chọn nhiều loại thu
 ## F10 – F12
 
 Lịch sử ghi mọi thao tác thêm / sửa / xóa / khôi phục / xóa vĩnh viễn và thay đổi từng trường, cả **sửa bản dịch** (bản dịch tiếng Đức cũ → mới, bỏ qua / khôi phục; lưu ở trang Bản dịch hay sửa ngay trên trang đều ghi; chữ web tự gom thì không ghi; lọc bằng mục "Bản dịch"); thùng rác giữ 30 ngày; khóa sổ chặn thêm / sửa / xóa trong kỳ đã qua (cho phép thêm GraceDays ngày đầu kỳ sau).
+
+## F13 Trợ lý hỏi đáp (AI)
+
+- API `POST /api/v1/chat` nhận cả hội thoại `{ "messages": [{ "role": "user", "content": "…" }] }` (tin đầu và tin cuối là của người dùng, tối đa 40 tin, mỗi tin tối đa 4000 ký tự) và trả câu trả lời của trợ lý.
+- Nút tròn ở góc dưới phải mở khung chat: câu hỏi gợi ý, Enter để gửi (Shift + Enter xuống dòng), Esc để đóng, nút ↻ để bắt đầu lại. Hội thoại nhớ trong tab (chuyển trang / F5 vẫn còn, đóng tab thì mất). Gửi lỗi thì câu hỏi được trả lại ô nhập và hiện câu báo lỗi. Dưới mỗi câu trả lời ghi tên AI đã trả lời.
+- Dùng được nhiều nhà cung cấp AI: **Claude**, **Gemini** và các dịch vụ kiểu **OpenAI** (OpenAI, DeepSeek, Groq, OpenRouter…). Nhập key ngay trên web: nút bánh răng **Cài đặt AI** trong khung trợ lý (API `GET` / `PUT /api/v1/ai-settings`). Ô key là ô mật khẩu; bỏ trống = giữ key cũ, có ô "Xóa key này"; lưu xong trang chỉ hiện `••••` + 4 ký tự cuối, backend không bao giờ trả nguyên key ra trang. Cài đặt ghi vào file riêng `backend/Host/Fin.Host.Api/ai.settings.json` (không đưa lên git; cũng sửa tay được, mẫu ở `ai.settings.example.json`) và có hiệu lực ngay, không cần khởi động lại. Chỉ cần điền một nhà; chọn được AI hỏi trước. `Order` là thứ tự thử: nhà chưa điền key thì bỏ qua, nhà đang thử lỗi (hết credit, key sai, quá tải, mất mạng…) thì tự chuyển nhà tiếp theo; tất cả lỗi thì báo lý do của từng nhà. Chưa điền key nào thì báo "Chưa cấu hình AI".
+- Hiện trợ lý **chưa đọc được dữ liệu**: hỏi số liệu thì trợ lý trả lời là chưa xem được và chỉ sang trang tương ứng, không đoán số. Bước sau: thêm công cụ chỉ đọc (dùng lại query của trang Báo cáo, Thu & chi, Thống kê Etsy, Tỷ giá) để số liệu trả lời khớp với các trang đó, và khung chat trên giao diện.
+- Câu hỏi và hội thoại được gửi qua Internet tới nhà cung cấp AI đang dùng.

@@ -1,0 +1,22 @@
+{
+  // ================== CẤU HÌNH AI CHO TRỢ LÝ HỎI ĐÁP ==================
+  // Cách dễ nhất: nhập key trên web (khung trợ lý → nút bánh răng Cài đặt AI), app tự tạo file ai.settings.json.
+  // Hoặc chép file này thành "ai.settings.json" (cùng thư mục) rồi điền key. File ai.settings.json không đưa lên git.
+  // Chỉ cần điền key cho MỘT nhà cung cấp là dùng được; điền nhiều nhà thì nhà đầu tiên lỗi (hết credit, key sai, quá tải…)
+  // sẽ tự chuyển sang nhà tiếp theo. Lưu file là app dùng ngay, không cần khởi động lại backend.
+  // Key là bí mật như mật khẩu: lộ key thì vào trang của nhà cung cấp xóa key cũ, tạo key mới.
+  "Ai": {
+    // Thứ tự thử các nhà cung cấp. Nhà nào để trống ApiKey thì bỏ qua.
+    "Order": [ "Claude", "Gemini", "OpenAI" ],
+    // Claude (Anthropic): key dạng sk-ant-api03-..., lấy ở https://platform.claude.com → API Keys (nạp credit ở Billing).
+    // Model rẻ hơn: "claude-sonnet-5-5", "claude-haiku-5-5"
+    "Claude": { "ApiKey": "", "Model": "claude-opus-5-5" },
+    // Gemini (Google): lấy key ở https://aistudio.google.com → Get API key.
+    // "gemini-flash-latest" luôn là bản Flash mới nhất; có thể đổi sang "gemini-pro-latest" (tốt hơn, đắt hơn)
+    "Gemini": { "ApiKey": "", "Model": "gemini-flash-latest" },
+    // Dịch vụ dùng chung kiểu API của OpenAI: OpenAI, DeepSeek, Groq, OpenRouter… Điền đủ ApiKey, Model và BaseUrl, ví dụ
+    // OpenAI: "https://api.openai.com/v1"; DeepSeek: "https://api.deepseek.com/v1"; Groq: "https://api.groq.com/openai/v1";
+    // OpenRouter: "https://openrouter.ai/api/v1". Tên Model xem trên trang của dịch vụ đó.
+    "OpenAI": { "ApiKey": "", "Model": "", "BaseUrl": "https://api.openai.com/v1" }
+  }
+}

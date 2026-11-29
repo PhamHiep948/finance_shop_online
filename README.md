@@ -41,6 +41,8 @@ Không muốn sửa file chung thì chép `appsettings.Development.example.json`
 
 Nếu dùng Etsy: chép `backend/Host/Fin.Host.Api/etsy.settings.example.json` thành `etsy.settings.json`, điền `ApiKey`, `SharedSecret`. Callback URL khai báo trên Etsy: `http://localhost:5000/api/v1/etsy/callback`.
 
+Nếu dùng trợ lý hỏi đáp: mở khung trợ lý (nút tròn góc dưới phải) → nút bánh răng **Cài đặt AI** → dán `API key` của ít nhất một nhà cung cấp AI (Claude, Gemini hoặc dịch vụ kiểu OpenAI) → Lưu. Key được ghi vào `backend/Host/Fin.Host.Api/ai.settings.json` (không đưa lên git; cũng có thể chép từ `ai.settings.example.json` rồi sửa tay).
+
 ### 3. Tạo / nâng cấp database
 
 ```bash

@@ -7,6 +7,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Key Etsy nằm trong file riêng (không đưa lên git); sửa file là có hiệu lực, không cần khởi động lại API.
 builder.Configuration.AddJsonFile("etsy.settings.json", optional: true, reloadOnChange: true);
+// Key AI của trợ lý hỏi đáp (Claude, Gemini, OpenAI…) cũng nằm trong file riêng, không đưa lên git; sửa file là có hiệu lực ngay.
+builder.Configuration.AddJsonFile("ai.settings.json", optional: true, reloadOnChange: true);
 
 var cfg = builder.Configuration;
 var services = builder.Services;

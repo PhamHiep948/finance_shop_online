@@ -1,5 +1,5 @@
 // Khung giao diện (sidebar, topbar, hộp xác nhận, toast), điều hướng theo hash (#/dashboard...), ô gõ ngày dùng chung
-// và khởi động app (tải dữ liệu, tỷ giá, hỏi đồng bộ Etsy mỗi phút).
+// và khởi động app (tải dữ liệu, tỷ giá, hỏi đồng bộ Etsy mỗi phút, khung trợ lý hỏi đáp).
 /** Các mục menu bên trái: đường dẫn, tên, biểu tượng. */
 const NAV_ITEMS = [
   { to: "/dashboard", label: "Tổng quan", icon: "layout-dashboard" },
@@ -393,6 +393,7 @@ i18nStart();
 i18nEditInit();
 initColumnResize();
 initBackToTop();
+initChat();
 onStoreChange(renderPage);
 onStoreChange(renderCcyToggle);
 onStoreChange(renderLangToggle);

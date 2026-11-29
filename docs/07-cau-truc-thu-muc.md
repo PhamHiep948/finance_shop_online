@@ -17,12 +17,13 @@ finance_shop_etsy/
 │   │   ├── Fin.Domain.Finance/            # Entities, Constants — không phụ thuộc gì
 │   │   ├── Fin.Model.Dto.Finance/         # Requests / Responses (hợp đồng JSON với frontend)
 │   │   ├── Fin.Infrastructure.Finance/    # FinanceContext, Configurations, Migrations, Repositories,
-│   │   │                                  # UnitOfWorks, Storage (file), External (Etsy, ECB), Seed, Options
+│   │   │                                  # UnitOfWorks, Storage (file), External (Etsy, ECB, Ai: Claude / Gemini / OpenAI), Seed, Options
 │   │   ├── Fin.Service.Finance/           # UseCases/{Tính năng}/{Commands|Queries}/Handlers + Validators,
 │   │   │                                  # Services (quy tắc dùng chung), Workers (tác vụ nền)
 │   │   └── Fin.Presentation.Finance/      # Controllers/v1, Extensions (đăng ký DI cả module)
 │   ├── Host/Fin.Host.Api/                 # Program.cs, appsettings.json, cổng 5000
 │   │   ├── etsy.settings.example.json     # mẫu key Etsy → chép thành etsy.settings.json (không đưa lên git)
+│   │   ├── ai.settings.example.json       # mẫu key AI cho trợ lý hỏi đáp (Claude / Gemini / OpenAI) → chép thành ai.settings.json (không đưa lên git)
 │   │   └── uploads/ · etsy.tokens.json · etsy.autosync.json   # dữ liệu chạy, không đưa lên git
 │   ├── Migrations/Fin.Migration/          # Chương trình tạo / nâng cấp database + nạp dữ liệu mặc định
 │   └── Tests/Fin.Tests.Unit/              # xUnit: quy tắc nghiệp vụ

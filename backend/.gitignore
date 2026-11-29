@@ -7,4 +7,6 @@ Host/Fin.Host.Api/uploads/
 Host/Fin.Host.Api/etsy.settings.json
 Host/Fin.Host.Api/etsy.tokens.json
 Host/Fin.Host.Api/etsy.autosync.json
+Host/Fin.Host.Api/ai.settings.json
+Host/Fin.Host.Api/ai.settings.json.tmp
 Migrations/Fin.Migration/appsettings.Development.json

@@ -1,6 +1,7 @@
 // Đăng ký mọi dịch vụ hạ tầng của module tài chính vào DI.
 using Fin.Infrastructure.Finance.Contexts;
 using Fin.Infrastructure.Finance.External;
+using Fin.Infrastructure.Finance.External.Ai;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Finance.Options;
 using Fin.Infrastructure.Finance.Repositories;
@@ -14,19 +15,20 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Fin.Infrastructure.Finance
 {
-    /// <summary>Đăng ký hạ tầng: cấu hình, database, repository, lưu file, Etsy, tỷ giá ECB.</summary>
+    /// <summary>Đăng ký hạ tầng: cấu hình, database, repository, lưu file, Etsy, tỷ giá ECB, AI.</summary>
     public static class ServiceRegistration
     {
         /// <summary>
-        /// Luồng: nạp cấu hình (Etsy, khóa sổ, nơi lưu file) → đồng hồ hệ thống, HttpClient → DbContext MySQL (thiếu chuỗi kết
+        /// Luồng: nạp cấu hình (Etsy, khóa sổ, nơi lưu file, AI) → đồng hồ hệ thống, HttpClient → DbContext MySQL (thiếu chuỗi kết
         /// nối thì báo lỗi ngay) → các repository và unit of work → dịch vụ lưu file chứng từ, trạng thái đồng bộ, Etsy
-        /// client, nguồn tỷ giá ECB → công cụ chuẩn bị database và tạo dữ liệu mặc định.
+        /// client, nguồn tỷ giá ECB, các nhà cung cấp AI (Claude, Gemini, OpenAI) và nơi lưu cài đặt AI → công cụ chuẩn bị database và tạo dữ liệu mặc định.
         /// </summary>
         public static IServiceCollection AddFinanceInfrastructure(this IServiceCollection services, IConfiguration configuration)
         {
             services.Configure<EtsyOptions>(configuration.GetSection(EtsyOptions.SectionName));
             services.Configure<PeriodLockOptions>(configuration.GetSection(PeriodLockOptions.SectionName));
             services.Configure<FinanceStorageOptions>(configuration.GetSection(FinanceStorageOptions.SectionName));
+            services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
             services.TryAddSingleton(TimeProvider.System);
             services.AddHttpClient();
 
@@ -54,6 +56,11 @@ namespace Fin.Infrastructure.Finance
             services.AddSingleton<IEtsyAutoSyncStateStore, FileEtsyAutoSyncStateStore>();
             services.AddSingleton<IEtsyClient, EtsyClient>();
             services.AddSingleton<IEcbRateProvider, FrankfurterEcbRateProvider>();
+            services.AddSingleton<IAiProvider, ClaudeProvider>();
+            services.AddSingleton<IAiProvider, GeminiProvider>();
+            services.AddSingleton<IAiProvider, OpenAiProvider>();
+            services.AddSingleton<IAiChatClient, AiChatClient>();
+            services.AddSingleton<IAiSettingsStore, FileAiSettingsStore>();
 
             services.AddScoped<LegacyDatabaseBaseline>();
             services.AddScoped<FinanceSeeder>();
