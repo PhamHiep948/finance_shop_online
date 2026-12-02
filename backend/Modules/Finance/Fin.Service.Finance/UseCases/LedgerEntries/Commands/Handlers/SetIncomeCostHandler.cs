@@ -96,7 +96,7 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
         /// <summary>
         /// Tạo khoản chi mới gắn với khoản thu. Mô tả là "Tiền xưởng · tên sản phẩm" (bán ngoài EU) hoặc
         /// "Tiền ship · tên sản phẩm" (bán trong EU). Loại chi lấy theo người dùng chọn; không chọn thì lấy
-        /// "Tiền xưởng" / "Phí ship" theo khu vực (tự tạo loại chi nếu chưa có).
+        /// "Tiền xưởng" / "Phí ship" theo khu vực (tự tạo loại chi nếu chưa có). Khoản chi thuộc cùng shop với khoản thu.
         /// </summary>
         private async Task<LedgerEntryResponse> CreateAsync(LedgerEntryResponse income, IncomeCostRequest payload, DateOnly date, CancellationToken cancellationToken)
         {
@@ -111,6 +111,7 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
                 OrderCode = income.OrderCode,
                 Source = EntrySources.LinkedCost,
                 LinkedIncomeId = income.Id,
+                ShopId = income.ShopId,
                 Payee = TextOrNull(payload.Payee),
                 OriginScope = TextOrNull(payload.OriginScope),
                 Details = new LedgerDetails { InvoiceId = InvoiceIdOf(payload) },

@@ -1,0 +1,33 @@
+/* Trang Thùng rác (#/trash): danh sách khoản đã xóa, khôi phục / xóa vĩnh viễn. */
+
+/* Thùng rác */
+.trash-banner {
+  display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; padding: 12px 14px; border-radius: 10px;
+  background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 13px; line-height: 1.5;
+}
+
+.trash-banner svg { flex-shrink: 0; margin-top: 2px; }
+
+.trash-table td { vertical-align: middle; }
+
+.trash-kind { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+
+.trash-kind.income { background: #DCFCE7; color: #15803D; }
+
+.trash-kind.expense { background: #FEE2E2; color: #B91C1C; }
+
+.trash-desc { font-weight: 600; color: var(--text-primary); }
+
+.trash-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 2px; }
+
+.trash-left { font-size: 12px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+
+.trash-left.soon { color: #DC2626; }
+
+.trash-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
+
+.trash-selected { font-size: 12px; }
+
+.trash-table { min-width: 0 !important; }
+
+.trash-table td, .trash-table th { padding-left: 12px; padding-right: 12px; }

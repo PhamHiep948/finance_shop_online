@@ -32,6 +32,8 @@ erDiagram
         varchar40 payment_method
         varchar20 source "ETSY | LINKED | null"
         bigint_unsigned linked_income_id "khoản thu sở hữu tiền xưởng / ship"
+        bigint_unsigned status_id FK "trạng thái đơn, chỉ khoản thu"
+        bigint_unsigned shop_id FK "shop của khoản, null = không thuộc shop"
         json details
         datetime created_at
         datetime updated_at
@@ -72,12 +74,27 @@ erDiagram
         text category_ids "1,2,3"
         datetime created_at
     }
+    order_statuses {
+        bigint_unsigned id PK
+        varchar150 name "duy nhất"
+        char7 color "#RRGGBB"
+        tinyint is_default "đúng một dòng = 1"
+    }
+    shops {
+        bigint_unsigned id PK
+        varchar150 name "duy nhất"
+        char7 color "#RRGGBB"
+    }
     categories ||--o{ ledger_entries : category_id
+    order_statuses ||--o{ ledger_entries : status_id
+    shops ||--o{ ledger_entries : shop_id
     ledger_entries ||--o{ attachments : entry_id
     ledger_entries ||--o{ ledger_entries : linked_income_id
 ```
 
-Chỉ mục: `idx_kind_date (kind, date)`, `idx_linked_income`, `idx_attachment_entry`, `idx_audit_created`, `idx_audit_entity (entity_type, entity_id)`, duy nhất `uq_kind_name`, `uq_group_name`.
+Chỉ mục: `idx_kind_date (kind, date)`, `idx_linked_income`, `idx_attachment_entry`, `idx_audit_created`, `idx_audit_entity (entity_type, entity_id)`, `idx_etsy_listing_daily_shop_date (shop_id, date)`, duy nhất `uq_kind_name`, `uq_group_name`, `uq_status_name`, `uq_shop_name`.
+
+Key app Etsy và token đăng nhập của từng shop **không** nằm trong database mà trong file `backend/Host/Fin.Host.Api/etsy.shops.json` (không đưa lên git), nên file sao lưu database không chứa thông tin bí mật. Bảng `etsy_listing_daily` có thêm cột `shop_id` (lượt xem sản phẩm tính theo từng shop).
 
 ## Migration
 
@@ -86,6 +103,8 @@ Chỉ mục: `idx_kind_date (kind, date)`, `idx_linked_income`, `idx_attachment_
 | `InitialSchema` | Đúng cấu trúc database do backend cũ tạo (6 bảng) |
 | `AddLinkedIncomeId` | Thêm cột `linked_income_id` + chỉ mục; chuyển giá trị `linkedIncomeId` cũ từ JSON `details` sang cột |
 | `AddTranslationPages` | Thêm cột `pages` (varchar 500, được trống) vào bảng `translations`: các trang web đã hiện chữ cần dịch |
+| `AddOrderStatuses` | Bảng `order_statuses` và cột `ledger_entries.status_id`; lần chạy đầu tạo sẵn 4 trạng thái, khoản thu cũ nhận trạng thái mặc định |
+| `AddShops` | Bảng `shops`, cột `shop_id` của `ledger_entries` và `etsy_listing_daily`; dữ liệu Etsy cũ (đơn, phí quảng cáo, lượt xem, tiền xưởng / ship của đơn) được gán cho shop đầu tiên ("Shop Etsy" nếu chưa có shop) |
 
 ### Chạy (tạo mới hoặc nâng cấp)
 
@@ -98,7 +117,7 @@ Runner làm theo thứ tự:
 
 1. **Nhận diện database cũ:** có bảng `ledger_entries` nhưng chưa có lịch sử EF → bổ sung các bảng / cột backend cũ có thể còn thiếu (`audit_logs`, `attachments`, `fx_monthly`, `category_groups`, cột `source`), rồi ghi `InitialSchema` là đã chạy. **Không xóa, không tạo lại bảng, dữ liệu giữ nguyên.**
 2. Áp dụng các migration còn thiếu.
-3. Nạp dữ liệu mặc định nếu còn trống: loại thu (Bán hàng = id 1, Thu khác), 10 loại chi, 2 phạm vi (Nội địa, Quốc tế); đổi giá trị phạm vi kiểu cũ `DOMESTIC` / `INTERNATIONAL` sang id phạm vi.
+3. Nạp dữ liệu mặc định nếu còn trống: loại thu (Bán hàng = id 1, Thu khác), 10 loại chi, 2 phạm vi (Nội địa, Quốc tế), 4 trạng thái đơn (Chờ xử lý, Đang làm, Đã gửi hàng, Hoàn thành = mặc định); đổi giá trị phạm vi kiểu cũ `DOMESTIC` / `INTERNATIONAL` sang id phạm vi; khoản thu chưa có trạng thái nhận trạng thái mặc định.
 
 Chạy lại bao nhiêu lần cũng được; lần sau báo `Pending migrations for FinanceContext: 0`.
 

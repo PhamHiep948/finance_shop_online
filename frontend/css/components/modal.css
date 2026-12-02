@@ -1,0 +1,76 @@
+/* Component hộp thoại: nền mờ, khung hộp thoại, hộp xác nhận, cửa sổ form. */
+
+.overlay { display: none; position: fixed; inset: 0; background: rgba(17,24,39,.4); z-index: 35; }
+
+.modal-back {
+  position: fixed; inset: 0; background: rgba(17,24,39,.6);
+  display: none; place-items: center; z-index: 50; padding: 16px;
+}
+
+.modal-back.open { display: grid; }
+
+.modal {
+  background: #fff; border-radius: 8px; width: min(480px, 100%);
+  padding: 22px; box-shadow: 0 12px 40px rgba(0,0,0,.18);
+}
+
+.modal h3 { font-size: 16px; font-weight: 650; margin-bottom: 8px; }
+
+.modal p { color: var(--text-secondary); margin-bottom: 16px; }
+
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+.modal.cols-modal { width: min(520px, 100%); }
+
+.modal-confirm { text-align: center; max-width: 400px; padding: 28px 24px 22px; }
+
+.modal-confirm-icon {
+  width: 52px; height: 52px;
+  background: var(--danger-soft);
+  border-radius: 50%;
+  display: grid; place-items: center;
+  margin: 0 auto 16px;
+  color: var(--danger);
+}
+
+.modal-confirm-icon svg { width: 24px; height: 24px; }
+
+.modal-confirm h3 { font-size: 17px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px; }
+
+.modal-confirm p { color: var(--text-secondary); font-size: 14px; line-height: 1.5; margin-bottom: 0; }
+
+.modal-confirm .modal-actions { justify-content: center; gap: 10px; margin-top: 20px; }
+
+.modal-confirm .btn.danger { min-width: 140px; }
+
+/* Quản lý loại */
+.modal.cats-modal { width: min(520px, 100%); }
+
+@media (max-width: 640px) {
+  .modal-back { padding: 6px; }
+}
+
+.modal.etsy-modal { width: min(980px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; padding: 18px 20px; }
+
+.confirm-note {
+  display: flex; align-items: flex-start; gap: 6px; justify-content: center; margin: 10px 0 0 !important;
+  padding: 8px 10px; border-radius: 8px; background: #EFF6FF; color: #1D4ED8 !important; font-size: 12.5px !important;
+}
+
+.confirm-note svg { flex-shrink: 0; margin-top: 2px; }
+
+.modal-back { overscroll-behavior: contain; }
+
+.modal-back > * { overscroll-behavior: contain; }
+
+.modal.shops-modal { width: min(720px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 18px 20px; }
+
+/* ---- Hộp thoại không bao giờ rộng hơn màn hình: cột grid của nền mờ co theo màn hình (mặc định co theo nội dung
+   nên width: 100% của hộp không giới hạn được), nội dung dài thì hộp cuộn dọc bên trong. */
+.modal-back.open { grid-template-columns: minmax(0, 1fr); }
+
+.modal { max-width: 100%; min-width: 0; justify-self: center; max-height: calc(100dvh - 32px); overflow-y: auto; }
+
+@media (max-width: 640px) {
+  .modal { padding: 18px 16px; max-height: calc(100dvh - 12px); }
+}

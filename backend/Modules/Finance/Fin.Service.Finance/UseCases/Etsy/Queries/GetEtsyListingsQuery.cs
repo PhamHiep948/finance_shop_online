@@ -10,5 +10,7 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries
     /// </summary>
     public sealed class GetEtsyListingsQuery : IRequest<Response<List<EtsyListingDto>>>
     {
+        /// <summary>Shop cần xem.</summary>
+        public long ShopId { get; set; }
     }
 }

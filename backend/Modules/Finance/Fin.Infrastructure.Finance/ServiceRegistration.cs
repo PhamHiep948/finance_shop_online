@@ -19,8 +19,8 @@ namespace Fin.Infrastructure.Finance
     {
         /// <summary>
         /// Luồng: nạp cấu hình (Etsy, khóa sổ, nơi lưu file) → đồng hồ hệ thống, HttpClient → DbContext MySQL (thiếu chuỗi kết
-        /// nối thì báo lỗi ngay) → các repository và unit of work → dịch vụ lưu file chứng từ, trạng thái đồng bộ, Etsy
-        /// client, nguồn tỷ giá ECB → công cụ chuẩn bị database và tạo dữ liệu mặc định.
+        /// nối thì báo lỗi ngay) → các repository và unit of work → dịch vụ lưu file chứng từ, trạng thái đồng bộ, key /
+        /// token và Etsy client của từng shop, nguồn tỷ giá ECB → công cụ chuẩn bị database và tạo dữ liệu mặc định.
         /// </summary>
         public static IServiceCollection AddFinanceInfrastructure(this IServiceCollection services, IConfiguration configuration)
         {
@@ -47,12 +47,15 @@ namespace Fin.Infrastructure.Finance
             services.AddScoped<ICategoryGroupRepository, CategoryGroupRepository>();
             services.AddScoped<ITranslationRepository, TranslationRepository>();
             services.AddScoped<IEtsyListingStatRepository, EtsyListingStatRepository>();
+            services.AddScoped<IOrderStatusRepository, OrderStatusRepository>();
+            services.AddScoped<IShopRepository, ShopRepository>();
             services.AddScoped<IFinanceUnitOfWork, FinanceUnitOfWork>();
 
             services.AddSingleton<FinanceStoragePaths>();
             services.AddSingleton<IAttachmentFileStore, LocalAttachmentFileStore>();
             services.AddSingleton<IEtsyAutoSyncStateStore, FileEtsyAutoSyncStateStore>();
-            services.AddSingleton<IEtsyClient, EtsyClient>();
+            services.AddSingleton<IEtsyShopSecretStore, FileEtsyShopSecretStore>();
+            services.AddSingleton<IEtsyClients, EtsyClients>();
             services.AddSingleton<IEcbRateProvider, FrankfurterEcbRateProvider>();
 
             services.AddScoped<LegacyDatabaseBaseline>();

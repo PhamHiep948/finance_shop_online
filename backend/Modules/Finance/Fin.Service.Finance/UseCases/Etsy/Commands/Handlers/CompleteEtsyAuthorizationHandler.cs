@@ -1,26 +1,25 @@
-// Handler xử lý: hoàn tất đăng nhập Etsy: đổi code lấy token và lưu lại.
+// Handler xử lý: hoàn tất đăng nhập Etsy của một shop: đổi code lấy token và lưu lại.
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Shared.Wrappers;
 using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Etsy.Commands.Handlers
 {
-    /// <summary>Handler MediatR: hoàn tất đăng nhập Etsy: đổi code lấy token và lưu lại.</summary>
-    public sealed class CompleteEtsyAuthorizationHandler : IRequestHandler<CompleteEtsyAuthorizationCommand, Response<bool>>
+    /// <summary>Handler MediatR: hoàn tất đăng nhập Etsy của một shop: đổi code lấy token và lưu lại.</summary>
+    public sealed class CompleteEtsyAuthorizationHandler : IRequestHandler<CompleteEtsyAuthorizationCommand, Response<long>>
     {
-        private readonly IEtsyClient _etsyClient;
+        private readonly IEtsyClients _etsyClients;
 
         /// <summary>Nhận các phụ thuộc từ DI.</summary>
-        public CompleteEtsyAuthorizationHandler(IEtsyClient etsyClient)
+        public CompleteEtsyAuthorizationHandler(IEtsyClients etsyClients)
         {
-            _etsyClient = etsyClient;
+            _etsyClients = etsyClients;
         }
 
-        /// <summary>Hoàn tất đăng nhập Etsy: đổi code lấy token và lưu lại.</summary>
-        public async Task<Response<bool>> Handle(CompleteEtsyAuthorizationCommand request, CancellationToken cancellationToken)
+        /// <summary>Hoàn tất đăng nhập Etsy: tìm shop theo state, đổi code lấy token và lưu lại; trả về id shop.</summary>
+        public async Task<Response<long>> Handle(CompleteEtsyAuthorizationCommand request, CancellationToken cancellationToken)
         {
-            await _etsyClient.CompleteAuthorizationAsync(request.Code, request.State, cancellationToken);
-            return Response<bool>.Ok(true);
+            return Response<long>.Ok(await _etsyClients.CompleteAuthorizationAsync(request.Code, request.State, cancellationToken));
         }
     }
 }

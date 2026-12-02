@@ -8,6 +8,8 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries
     /// <summary>Yêu cầu lấy doanh số Etsy; From / To là ngày (yyyy-MM-dd), tính cả hai đầu.</summary>
     public sealed class GetEtsySalesQuery : IRequest<Response<EtsySalesResponse>>
     {
+        /// <summary>Shop cần xem.</summary>
+        public long ShopId { get; set; }
         public string? From { get; set; }
         public string? To { get; set; }
     }

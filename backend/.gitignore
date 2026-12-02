@@ -8,3 +8,4 @@ Host/Fin.Host.Api/etsy.settings.json
 Host/Fin.Host.Api/etsy.tokens.json
 Host/Fin.Host.Api/etsy.autosync.json
 Migrations/Fin.Migration/appsettings.Development.json
+Host/Fin.Host.Api/etsy.shops.json

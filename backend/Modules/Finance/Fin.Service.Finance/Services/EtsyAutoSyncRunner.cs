@@ -1,4 +1,5 @@
-// Chạy đồng bộ Etsy tự động: nhập đơn mới theo chu kỳ, cập nhật phí quảng cáo và lượt xem sản phẩm mỗi giờ.
+// Chạy đồng bộ Etsy tự động cho mọi shop đã kết nối: nhập đơn mới theo chu kỳ, cập nhật phí quảng cáo và lượt xem sản phẩm mỗi giờ.
+using Fin.Domain.Finance.Entities;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Finance.Models;
 using Fin.Infrastructure.Finance.Options;
@@ -12,7 +13,8 @@ namespace Fin.Service.Finance.Services
 {
     /// <summary>
     /// Bộ chạy đồng bộ dùng chung cho cả tiến trình nền và nút "Chạy ngay": giữ trạng thái trong file, mỗi lúc chỉ một
-    /// lượt chạy (lượt sau gặp lượt đang chạy thì bỏ qua).
+    /// lượt chạy (lượt sau gặp lượt đang chạy thì bỏ qua). Mỗi lượt chạy lần lượt qua các shop đã kết nối Etsy; shop
+    /// này lỗi thì vẫn chạy tiếp shop khác, lỗi được ghi kèm tên shop.
     /// </summary>
     public sealed class EtsyAutoSyncRunner
     {
@@ -21,7 +23,7 @@ namespace Fin.Service.Finance.Services
         private const int MaxLookbackDays = 90;
 
         private readonly IServiceScopeFactory _scopeFactory;
-        private readonly IEtsyClient _etsyClient;
+        private readonly IEtsyClients _etsyClients;
         private readonly IEtsyAutoSyncStateStore _stateStore;
         private readonly IOptionsMonitor<EtsyOptions> _options;
         private readonly TimeProvider _timeProvider;
@@ -34,25 +36,25 @@ namespace Fin.Service.Finance.Services
         /// </summary>
         private bool _adsTriedSinceStart;
 
-        /// <summary>Nhận scope factory, Etsy client, nơi lưu trạng thái, cấu hình Etsy, đồng hồ và logger.</summary>
+        /// <summary>Nhận scope factory, Etsy client của các shop, nơi lưu trạng thái, cấu hình Etsy, đồng hồ và logger.</summary>
         public EtsyAutoSyncRunner(
             IServiceScopeFactory scopeFactory,
-            IEtsyClient etsyClient,
+            IEtsyClients etsyClients,
             IEtsyAutoSyncStateStore stateStore,
             IOptionsMonitor<EtsyOptions> options,
             TimeProvider timeProvider,
             ILogger<EtsyAutoSyncRunner> logger)
         {
             _scopeFactory = scopeFactory;
-            _etsyClient = etsyClient;
+            _etsyClients = etsyClients;
             _stateStore = stateStore;
             _options = options;
             _timeProvider = timeProvider;
             _logger = logger;
         }
 
-        /// <summary>Etsy đã sẵn sàng (có key và đã kết nối).</summary>
-        public bool IsReady => _etsyClient.IsReady;
+        /// <summary>Có ít nhất một shop đã sẵn sàng (có key và đã kết nối Etsy).</summary>
+        public bool IsReady => _etsyClients.ReadyShopIds().Count > 0;
 
         /// <summary>Trạng thái hiện tại; đọc từ file ở lần dùng đầu tiên.</summary>
         private EtsyAutoSyncState State => _state ??= _stateStore.Load();
@@ -65,7 +67,7 @@ namespace Fin.Service.Finance.Services
         {
             var state = State;
             DateTime? nextRun = null;
-            if (state.Enabled && _etsyClient.IsReady)
+            if (state.Enabled && IsReady)
             {
                 nextRun = state.LastRunAt is null ? LocalNow : state.LastRunAt.Value.AddMinutes(state.IntervalMinutes);
             }
@@ -83,7 +85,7 @@ namespace Fin.Service.Finance.Services
                 AdsError = state.AdsError,
                 LastError = state.LastError,
                 Running = _runLock.CurrentCount == 0,
-                Ready = _etsyClient.IsReady,
+                Ready = IsReady,
                 NextRunAt = nextRun,
                 Intervals = Intervals,
             };
@@ -107,7 +109,7 @@ namespace Fin.Service.Finance.Services
         public bool IsDue()
         {
             var state = State;
-            return state.Enabled && _etsyClient.IsReady
+            return state.Enabled && IsReady
                 && (state.LastRunAt is null || LocalNow - state.LastRunAt >= TimeSpan.FromMinutes(state.IntervalMinutes));
         }
 
@@ -123,7 +125,7 @@ namespace Fin.Service.Finance.Services
         public bool IsAdsDue()
         {
             var state = State;
-            return _etsyClient.IsReady
+            return IsReady
                 && (!_adsTriedSinceStart || state.AdsLastRunAt is null || LocalNow - state.AdsLastRunAt >= AdsEvery);
         }
 
@@ -131,22 +133,38 @@ namespace Fin.Service.Finance.Services
         /// Ghi lượt xem / yêu thích sản phẩm của hôm nay cùng lượt cập nhật phí quảng cáo mỗi giờ, để ngày nào app chạy
         /// cũng có số dù không mở trang sản phẩm. Lỗi ở đây chỉ ghi log, không chặn phần phí quảng cáo.
         /// </summary>
-        private async Task RecordListingStatsAsync(IServiceProvider services, CancellationToken cancellationToken)
+        private async Task RecordListingStatsAsync(IServiceProvider services, long shopId, CancellationToken cancellationToken)
         {
             try
             {
                 var stats = services.GetRequiredService<EtsyListingStats>();
-                await stats.RecordAsync(await _etsyClient.GetListingsAsync(cancellationToken), cancellationToken);
+                await stats.RecordAsync(shopId, await _etsyClients.For(shopId).GetListingsAsync(cancellationToken), cancellationToken);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                _logger.LogWarning(e, "Could not record today's Etsy listing views");
+                _logger.LogWarning(e, "Could not record today's Etsy listing views of shop {ShopId}", shopId);
             }
         }
 
+        /// <summary>Các shop (còn trong database) đã kết nối Etsy, theo thứ tự tạo.</summary>
+        private async Task<List<Shop>> ReadyShopsAsync(IServiceProvider services, CancellationToken cancellationToken)
+        {
+            var ready = _etsyClients.ReadyShopIds().ToHashSet();
+            var shops = await services.GetRequiredService<IFinanceUnitOfWork>().ShopRepository.GetAllAsync(cancellationToken);
+            return shops.Where(x => ready.Contains(x.Id)).ToList();
+        }
+
+        /// <summary>Câu lỗi của một shop, kèm tên shop khi có nhiều shop để biết shop nào lỗi.</summary>
+        private static string ShopError(Shop shop, int shopCount, Exception e)
+        {
+            var message = e is ApiException or HttpRequestException ? e.Message : "Lỗi khi đồng bộ: " + e.Message;
+            return shopCount > 1 ? $"{shop.Name}: {message}" : message;
+        }
+
         /// <summary>
-        /// Một lượt cập nhật phí quảng cáo (đang có lượt khác chạy thì bỏ qua): ghi lượt xem sản phẩm → cập nhật khoản chi
-        /// quảng cáo từ 11 tháng trước đến tháng này → lưu số tháng đã ghi / cập nhật hoặc lỗi, thời điểm chạy vào file.
+        /// Một lượt cập nhật phí quảng cáo (đang có lượt khác chạy thì bỏ qua), với từng shop đã kết nối: ghi lượt xem sản
+        /// phẩm → cập nhật khoản chi quảng cáo từ 11 tháng trước đến tháng này. Cuối cùng lưu tổng số tháng đã ghi / cập
+        /// nhật, lỗi của các shop (nếu có) và thời điểm chạy vào file.
         /// </summary>
         public async Task RunAdsAsync(CancellationToken cancellationToken)
         {
@@ -156,28 +174,42 @@ namespace Fin.Service.Finance.Services
             }
 
             _adsTriedSinceStart = true;
+            var written = 0;
+            var errors = new List<string>();
             try
             {
                 using var scope = _scopeFactory.CreateScope();
-                await RecordListingStatsAsync(scope.ServiceProvider, cancellationToken);
+                var shops = await ReadyShopsAsync(scope.ServiceProvider, cancellationToken);
                 var importer = scope.ServiceProvider.GetRequiredService<EtsyAdsImporter>();
                 var thisMonth = new DateOnly(LocalNow.Year, LocalNow.Month, 1);
-                var result = await importer.SyncAsync(thisMonth.AddMonths(-AdsMonthsBack), thisMonth, "Tự cập nhật phí quảng cáo từ Etsy", cancellationToken);
-                State.LastAdsImported = result.Created + result.Updated;
-                State.AdsError = null;
-                if (State.LastAdsImported > 0)
+                foreach (var shop in shops)
                 {
-                    _logger.LogInformation("Etsy ad spend: {Created} months written, {Updated} updated", result.Created, result.Updated);
+                    await RecordListingStatsAsync(scope.ServiceProvider, shop.Id, cancellationToken);
+                    try
+                    {
+                        var result = await importer.SyncAsync(shop.Id, thisMonth.AddMonths(-AdsMonthsBack), thisMonth, "Tự cập nhật phí quảng cáo từ Etsy", cancellationToken);
+                        written += result.Created + result.Updated;
+                        if (result.Created + result.Updated > 0)
+                        {
+                            _logger.LogInformation("Etsy ad spend of shop {ShopId}: {Created} months written, {Updated} updated", shop.Id, result.Created, result.Updated);
+                        }
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        errors.Add(shops.Count > 1 ? $"{shop.Name}: {e.Message}" : e.Message);
+                        _logger.LogWarning(e, "Could not bring the Etsy ad spend of shop {ShopId} up to date", shop.Id);
+                    }
                 }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                State.LastAdsImported = 0;
-                State.AdsError = e.Message;
+                errors.Add(e.Message);
                 _logger.LogWarning(e, "Could not bring the Etsy ad spend up to date");
             }
             finally
             {
+                State.LastAdsImported = written;
+                State.AdsError = errors.Count > 0 ? string.Join(" · ", errors) : null;
                 State.AdsLastRunAt = LocalNow;
                 _stateStore.Save(State);
                 _runLock.Release();
@@ -185,8 +217,9 @@ namespace Fin.Service.Finance.Services
         }
 
         /// <summary>
-        /// Một lượt đồng bộ đơn (đang có lượt khác chạy thì bỏ qua): lấy đơn đã thanh toán trong số ngày nhìn lại (1–90) →
-        /// đổi thành dữ liệu khoản thu → nhập đơn chưa có → lưu số đơn đã nhập hoặc lỗi, thời điểm chạy vào file.
+        /// Một lượt đồng bộ đơn (đang có lượt khác chạy thì bỏ qua), với từng shop đã kết nối: lấy đơn đã thanh toán trong
+        /// số ngày nhìn lại (1–90) → đổi thành dữ liệu khoản thu → nhập đơn chưa có vào shop đó. Cuối cùng lưu tổng số đơn
+        /// đã nhập, lỗi của các shop (nếu có) và thời điểm chạy vào file.
         /// </summary>
         public async Task RunOnceAsync(CancellationToken cancellationToken)
         {
@@ -195,33 +228,45 @@ namespace Fin.Service.Finance.Services
                 return;
             }
 
+            var imported = 0;
+            var errors = new List<string>();
             try
             {
                 var to = DateOnly.FromDateTime(LocalNow);
                 var from = to.AddDays(-Math.Clamp(State.LookbackDays, 1, MaxLookbackDays));
                 using var scope = _scopeFactory.CreateScope();
                 var importer = scope.ServiceProvider.GetRequiredService<EtsyOrderImporter>();
-
-                var receipts = await _etsyClient.GetPaidReceiptsAsync(from, to, cancellationToken);
-                var orders = receipts.Select(r => EtsyOrderMapper.Map(r, _options.CurrentValue.EuVatPercent)).ToList();
-                var result = await importer.ImportAsync(orders, "Tự động đồng bộ từ Etsy", cancellationToken);
-
-                State.LastImported = result.Imported;
-                State.TotalImported += result.Imported;
-                State.LastError = null;
-                if (result.Imported > 0)
+                var shops = await ReadyShopsAsync(scope.ServiceProvider, cancellationToken);
+                foreach (var shop in shops)
                 {
-                    _logger.LogInformation("Etsy auto sync imported {Count} new orders", result.Imported);
+                    try
+                    {
+                        var receipts = await _etsyClients.For(shop.Id).GetPaidReceiptsAsync(from, to, cancellationToken);
+                        var orders = receipts.Select(r => EtsyOrderMapper.Map(r, _options.CurrentValue.EuVatPercent)).ToList();
+                        var result = await importer.ImportAsync(orders, shop.Id, "Tự động đồng bộ từ Etsy", cancellationToken);
+                        imported += result.Imported;
+                        if (result.Imported > 0)
+                        {
+                            _logger.LogInformation("Etsy auto sync imported {Count} new orders of shop {ShopId}", result.Imported, shop.Id);
+                        }
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        errors.Add(ShopError(shop, shops.Count, e));
+                        _logger.LogWarning(e, "Etsy auto sync of shop {ShopId} failed", shop.Id);
+                    }
                 }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                State.LastImported = 0;
-                State.LastError = e is ApiException or HttpRequestException ? e.Message : "Lỗi khi đồng bộ: " + e.Message;
+                errors.Add("Lỗi khi đồng bộ: " + e.Message);
                 _logger.LogWarning(e, "Etsy auto sync failed");
             }
             finally
             {
+                State.LastImported = imported;
+                State.TotalImported += imported;
+                State.LastError = errors.Count > 0 ? string.Join(" · ", errors) : null;
                 State.LastRunAt = LocalNow;
                 _stateStore.Save(State);
                 _runLock.Release();

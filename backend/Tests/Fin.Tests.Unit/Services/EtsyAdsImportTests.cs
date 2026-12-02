@@ -33,7 +33,7 @@ namespace Fin.Tests.Unit.Services
 
         /// <summary>Tạo bộ nhập phí quảng cáo với khóa sổ theo quý (bật / tắt theo test).</summary>
         private EtsyAdsImporter Importer(params string[] adTypes) =>
-            new(_unitOfWork, _etsy, new AuditTrail(_unitOfWork), EtsyOptionsFor.Shop(adTypes), Today,
+            new(_unitOfWork, new FakeEtsyClients(_etsy), new AuditTrail(_unitOfWork), EtsyOptionsFor.Shop(adTypes), Today,
                 new PeriodLockPolicy(new StaticOptionsMonitor<PeriodLockOptions>(new PeriodLockOptions { Enabled = _lockEnabled, Period = "Quarter", GraceDays = 1 }), Today));
 
         /// <summary>Cập nhật các tháng from..to (yyyy-MM); trả về số tháng thêm mới và cập nhật.</summary>
@@ -41,7 +41,7 @@ namespace Fin.Tests.Unit.Services
         {
             MonthKey.TryParse(fromMonth, out var from);
             MonthKey.TryParse(toMonth ?? fromMonth, out var to);
-            var result = await Importer(adTypes ?? []).SyncAsync(from, to, "Tự cập nhật phí quảng cáo từ Etsy", CancellationToken.None);
+            var result = await Importer(adTypes ?? []).SyncAsync(InMemoryFinanceUnitOfWork.DefaultShopId, from, to, "Tự cập nhật phí quảng cáo từ Etsy", CancellationToken.None);
             return (result.Created, result.Updated);
         }
 
@@ -181,6 +181,7 @@ namespace Fin.Tests.Unit.Services
             _unitOfWork.WithEntry(new LedgerEntry
             {
                 Kind = LedgerKinds.Expense, OrderCode = "ADS-2026-09", SalesChannel = SalesValues.ChannelEtsy, DeletedAt = DateTime.UtcNow,
+                ShopId = InMemoryFinanceUnitOfWork.DefaultShopId,
                 Details = new LedgerDetails { EtsyAmount = 5m },
             });
             _unitOfWork.Entries[^1].SetAmounts(5m, 0);
@@ -198,7 +199,7 @@ namespace Fin.Tests.Unit.Services
         [Fact]
         public async Task An_entry_from_the_previous_version_starts_following_etsy_when_it_still_matches()
         {
-            var old = new LedgerEntry { Kind = LedgerKinds.Expense, OrderCode = "ADS-2026-09", SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy };
+            var old = new LedgerEntry { Kind = LedgerKinds.Expense, OrderCode = "ADS-2026-09", SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy, ShopId = InMemoryFinanceUnitOfWork.DefaultShopId };
             old.SetAmounts(10m, 0);
             _unitOfWork.WithEntry(old);
             _etsy.LedgerEntries.Add(Ad(9, 3, -10m));
@@ -215,7 +216,7 @@ namespace Fin.Tests.Unit.Services
         [Fact]
         public async Task An_entry_from_the_previous_version_that_differs_counts_as_corrected_by_hand()
         {
-            var old = new LedgerEntry { Kind = LedgerKinds.Expense, OrderCode = "ADS-2026-09", SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy };
+            var old = new LedgerEntry { Kind = LedgerKinds.Expense, OrderCode = "ADS-2026-09", SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy, ShopId = InMemoryFinanceUnitOfWork.DefaultShopId };
             old.SetAmounts(12m, 0);
             _unitOfWork.WithEntry(old);
             _etsy.LedgerEntries.Add(Ad(9, 3, -10m));
@@ -310,7 +311,7 @@ namespace Fin.Tests.Unit.Services
             _unitOfWork.WithMonthlyRate("2026-09", 1.15m);
             var old = new LedgerEntry
             {
-                Kind = LedgerKinds.Expense, OrderCode = "ADS-2026-09", SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy,
+                Kind = LedgerKinds.Expense, OrderCode = "ADS-2026-09", SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy, ShopId = InMemoryFinanceUnitOfWork.DefaultShopId,
                 Details = new LedgerDetails { EtsyAmount = 23m },
             };
             old.SetAmounts(23m, 0);
@@ -368,7 +369,7 @@ namespace Fin.Tests.Unit.Services
                 new EtsyLedgerEntry(9, new DateOnly(2026, 9, 6), "fee", "Offsite Ads fee for order #1", -2m, "USD"),
             ]);
 
-            var result = await new GetEtsyFeesHandler(Importer()).Handle(new GetEtsyFeesQuery { From = "2026-09-01", To = "2026-09-30" }, CancellationToken.None);
+            var result = await new GetEtsyFeesHandler(Importer(), FakeEtsyClients.AccessFor(_unitOfWork, _etsy)).Handle(new GetEtsyFeesQuery { ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, From = "2026-09-01", To = "2026-09-30" }, CancellationToken.None);
 
             var month = Assert.Single(result.Data!.Months);
             Assert.Equal((5m, 5m, 1m, 9m), (month.EtsyAds, month.OffsiteAds, month.Refunds, month.Ads));
@@ -383,7 +384,7 @@ namespace Fin.Tests.Unit.Services
             _unitOfWork.Entries.Single(e => e.OrderCode == "ADS-2026-09").SetAmounts(7m, 0);
             _unitOfWork.Entries.Single(e => e.OrderCode == "ADS-2026-08").DeletedAt = DateTime.UtcNow;
 
-            var result = await new GetEtsyFeesHandler(Importer()).Handle(new GetEtsyFeesQuery { From = "2026-10-31", To = "2026-08-01" }, CancellationToken.None);
+            var result = await new GetEtsyFeesHandler(Importer(), FakeEtsyClients.AccessFor(_unitOfWork, _etsy)).Handle(new GetEtsyFeesQuery { ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, From = "2026-10-31", To = "2026-08-01" }, CancellationToken.None);
 
             var months = result.Data!.Months;
             Assert.Equal(["2026-10", "2026-09", "2026-08"], months.Select(m => m.Month));
@@ -405,7 +406,7 @@ namespace Fin.Tests.Unit.Services
             _unitOfWork.WithMonthlyRate("2026-09", 1.2m);
             _etsy.LedgerEntries.AddRange([Ad(9, 3, -5m, "EUR"), Ad(9, 20, -7m, "EUR"), Ad(10, 2, -9m, "EUR")]);
 
-            var result = await new GetEtsyFeesHandler(Importer()).Handle(new GetEtsyFeesQuery { From = "2026-09-15", To = "2026-10-10" }, CancellationToken.None);
+            var result = await new GetEtsyFeesHandler(Importer(), FakeEtsyClients.AccessFor(_unitOfWork, _etsy)).Handle(new GetEtsyFeesQuery { ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, From = "2026-09-15", To = "2026-10-10" }, CancellationToken.None);
 
             var fees = result.Data!;
             Assert.Equal((16m, 17.4m, "EUR"), (fees.RangeAds, fees.RangeAdsUsd, fees.Currency));
@@ -418,7 +419,7 @@ namespace Fin.Tests.Unit.Services
         {
             _etsy.LedgerEntries.AddRange([Ad(8, 3, -4m), Ad(10, 1, -2m)]);
 
-            var result = await new SyncEtsyAdsHandler(Importer()).Handle(new SyncEtsyAdsCommand { From = "2026-10-26", To = "2026-08-15" }, CancellationToken.None);
+            var result = await new SyncEtsyAdsHandler(Importer(), FakeEtsyClients.AccessFor(_unitOfWork, _etsy)).Handle(new SyncEtsyAdsCommand { ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, From = "2026-10-26", To = "2026-08-15" }, CancellationToken.None);
 
             Assert.Equal((2, 0), (result.Data!.Created, result.Data.Updated));
             Assert.Equal((new DateOnly(2026, 8, 1), new DateOnly(2026, 10, 31)), Assert.Single(_etsy.LedgerRanges));

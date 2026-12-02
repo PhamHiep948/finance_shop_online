@@ -1,0 +1,38 @@
+/* Lớp tiện ích nhỏ dùng khắp nơi: chữ mờ, ẩn, xoay vòng tải, khoảng cách. */
+
+.hidden { display: none !important; }
+
+.muted { color: var(--text-secondary); }
+
+.num { font-variant-numeric: tabular-nums; }
+
+.ml-auto { margin-left: auto; }
+
+.link { background: none; border: 0; color: var(--primary); font: 600 12px var(--font); cursor: pointer; padding: 0; }
+
+.chg { font-size: 12px; font-weight: 600; }
+
+.chg.up { color: var(--success); }
+
+.chg.down { color: var(--danger); }
+
+tr.clickable { cursor: pointer; transition: background-color .12s ease; }
+
+.plus { color: #16A34A; font-weight: 600; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+
+.minus { color: #DC2626; font-weight: 600; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+
+.spin {
+  width: 18px; height: 18px; border: 2px solid var(--primary-soft); border-top-color: var(--primary);
+  border-radius: 50%; animation: spin .7s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.forbidden { text-align: center; padding: 64px 16px; }
+
+.forbidden h2 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+
+.link {
+  cursor: pointer;
+}

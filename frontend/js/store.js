@@ -33,15 +33,19 @@ const bodyOf = (key, p) => ({
   saleRegion: p.saleRegion || null, salesChannel: p.salesChannel || null,
   productQty: p.productQty || null, payee: p.recipient || null,
   originScope: p.originScope || null, paymentMethod: p.paymentMethod || null,
+  shopId: p.shopId ? Number(p.shopId) : null,
 });
 
 /**
- * Trạng thái dùng chung: `ccy` = loại tiền đang xem, `incomes` / `expenses` = danh sách khoản,
- * `lock` = cấu hình khóa sổ (lấy từ /settings), `etsyAuto*` = trạng thái đồng bộ Etsy tự động đã báo cho người dùng.
+ * Trạng thái dùng chung: `ccy` = loại tiền đang xem, `shop` = shop đang xem ("" = tất cả, "none" = khoản không thuộc
+ * shop nào, còn lại là id shop), `allIncomes` / `allExpenses` = mọi khoản, `incomes` / `expenses` = các khoản của shop
+ * đang xem (mọi trang đọc hai danh sách này nên Tổng quan, Báo cáo, Khoản thu / chi cùng lọc theo shop), `lock` = cấu
+ * hình khóa sổ (lấy từ /settings), `etsyAuto*` = trạng thái đồng bộ Etsy tự động đã báo cho người dùng.
  */
 const store = {
   ccy: (() => { try { return localStorage.getItem("fm_ccy") === "EUR" ? "EUR" : "USD"; } catch { return "USD"; } })(),
-  incomes: [], expenses: [], loading: true,
+  shop: (() => { try { return localStorage.getItem("fm_shop") || ""; } catch { return ""; } })(),
+  allIncomes: [], allExpenses: [], incomes: [], expenses: [], loading: true,
   lock: { enabled: false, period: "QUARTER", graceDays: 1, today: localISO(new Date()) },
   etsyAuto: null, etsyAutoSeen: undefined, etsyAdsSeen: undefined,
 };
@@ -98,6 +102,30 @@ function setCcy(v) {
   emitStore();
 }
 
+/** Khoản `r` có thuộc shop đang xem không. */
+function inViewedShop(r) {
+  if (!store.shop) return true;
+  if (store.shop === "none") return r.shopId == null;
+  return String(r.shopId) === store.shop;
+}
+/** Lọc lại `incomes` / `expenses` theo shop đang xem; shop đang xem đã bị xóa thì quay về xem tất cả. */
+function applyShopFilter() {
+  if (store.shop && store.shop !== "none" && !shopById(store.shop)) store.shop = "";
+  store.incomes = store.allIncomes.filter(inViewedShop);
+  store.expenses = store.allExpenses.filter(inViewedShop);
+}
+/** Đổi shop đang xem ("" = tất cả, "none" = không thuộc shop, hoặc id), nhớ vào localStorage rồi vẽ lại trang. */
+function setShop(v) {
+  store.shop = v ? String(v) : "";
+  try { localStorage.setItem("fm_shop", store.shop); } catch { /* bỏ qua */ }
+  applyShopFilter();
+  emitStore();
+}
+/** Shop đang xem nếu là một shop cụ thể (dùng làm shop mặc định khi thêm khoản, mở Etsy…); không thì null. */
+function viewedShop() {
+  return store.shop && store.shop !== "none" ? shopById(store.shop) : null;
+}
+
 /** Hiện thông báo góc màn hình. `action` = { label, onClick } để thêm nút (ví dụ "Hoàn tác"). */
 function toast(msg, action) {
   const wrap = document.querySelector(".toast-wrap");
@@ -131,18 +159,23 @@ async function loadFx() {
   }
   if (Array.isArray(monthly)) FX_MONTHLY = Object.fromEntries(monthly.map((r) => [r.month, Number(r.eurToUsd)]));
   if (Array.isArray(daily)) FX_DAILY = Object.fromEntries(daily.map((r) => [r.date, Number(r.eurToUsd)]));
-  store.incomes = store.incomes.map((r) => withUsd(r, "incomeDate"));
-  store.expenses = store.expenses.map((r) => withUsd(r, "expenseDate"));
+  store.allIncomes = store.allIncomes.map((r) => withUsd(r, "incomeDate"));
+  store.allExpenses = store.allExpenses.map((r) => withUsd(r, "expenseDate"));
+  applyShopFilter();
   emitStore();
 }
 
-/** Tải lại toàn bộ dữ liệu từ backend: danh mục, phạm vi, nhóm báo cáo, khoản thu / chi, cấu hình khóa sổ. */
+/**
+ * Tải lại toàn bộ dữ liệu từ backend: danh mục, phạm vi, nhóm báo cáo, trạng thái đơn, shop, khoản thu / chi, cấu
+ * hình khóa sổ; rồi lọc khoản theo shop đang xem.
+ */
 async function reload() {
   store.loading = true;
   try {
-    const [incomeCats, expenseCats, scopes, groups, incomeRows, expenseRows, settings] = await Promise.all([
+    const [incomeCats, expenseCats, scopes, groups, statuses, shops, incomeRows, expenseRows, settings] = await Promise.all([
       api("/categories/income"), api("/categories/expense"),
       api("/categories/scope").catch(() => []), api("/category-groups").catch(() => []),
+      api("/order-statuses").catch(() => []), api("/shops").catch(() => []),
       fetchAllPages("/incomes"), fetchAllPages("/expenses"),
       api("/settings").catch(() => null),
     ]);
@@ -151,8 +184,11 @@ async function reload() {
     EXPENSE_CATEGORIES.splice(0, EXPENSE_CATEGORIES.length, ...expenseCats);
     SCOPES.splice(0, SCOPES.length, ...scopes);
     CATEGORY_GROUPS.splice(0, CATEGORY_GROUPS.length, ...groups);
-    store.incomes = incomeRows.map(mapRow("incomeDate"));
-    store.expenses = expenseRows.map(mapRow("expenseDate"));
+    ORDER_STATUSES.splice(0, ORDER_STATUSES.length, ...statuses);
+    SHOPS.splice(0, SHOPS.length, ...shops);
+    store.allIncomes = incomeRows.map(mapRow("incomeDate"));
+    store.allExpenses = expenseRows.map(mapRow("expenseDate"));
+    applyShopFilter();
   } catch (e) {
     toast(e.message);
   } finally {
@@ -179,7 +215,7 @@ async function saveRecord(kind, payload, id, files = []) {
   const config = KIND[kind];
   const previous = id ? (kind === "income" ? store.incomes : store.expenses).find((r) => r.id === id) : null;
   if (previous) payload = keepUnchangedMoney(previous, payload);
-  const body = bodyOf(config.dateKey, { salesChannel: previous?.salesChannel, paymentMethod: previous?.paymentMethod, ...payload });
+  const body = bodyOf(config.dateKey, { salesChannel: previous?.salesChannel, paymentMethod: previous?.paymentMethod, shopId: previous?.shopId, ...payload });
   let saved;
   try {
     saved = await api(`${config.path}${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", body });
@@ -263,6 +299,40 @@ const addGroup = (name, categoryIds) => groupAction("POST", null, { name, catego
 const updateGroup = (id, patch) => groupAction("PUT", id, patch);
 const removeGroup = (id) => groupAction("DELETE", id);
 
+// ---- Trạng thái đơn
+/**
+ * Thêm / sửa / xóa một trạng thái đơn rồi tải lại dữ liệu. `body` = { name, color, isDefault } (sửa: chỉ gửi trường cần
+ * đổi). Trả về true nếu thành công, lỗi thì hiện thông báo và trả về false.
+ */
+async function statusAction(method, id, body) {
+  try {
+    await api(`/order-statuses${id ? `/${id}` : ""}`, { method, body });
+    await reload();
+    return true;
+  } catch (e) {
+    toast(e.message);
+    return false;
+  }
+}
+/** Thêm / sửa / xóa trạng thái đơn. */
+const addStatus = (name, color, isDefault = false) => statusAction("POST", null, { name, color, isDefault });
+const updateStatus = (id, patch) => statusAction("PUT", id, patch);
+const removeStatus = (id) => statusAction("DELETE", id);
+/**
+ * Đổi trạng thái đơn của khoản thu `incomeId` (đổi được cả đơn Etsy và đơn thuộc kỳ đã khóa sổ) rồi tải lại dữ liệu.
+ * Trả về true nếu thành công.
+ */
+async function setIncomeStatus(incomeId, statusId) {
+  try {
+    await api(`/incomes/${incomeId}/status`, { method: "PUT", body: { statusId } });
+    await reload();
+    return true;
+  } catch (e) {
+    toast(e.message);
+    return false;
+  }
+}
+
 // ---- Tiền xưởng / tiền ship của khoản thu
 /**
  * Lưu tiền xưởng / tiền ship của khoản thu `incomeId` (backend lưu thành khoản chi gắn với khoản thu).
@@ -296,19 +366,44 @@ function listAudit(params) {
   return api(`/audit?${qs}`);
 }
 
+// ---- Shop
+/**
+ * Thêm / sửa / xóa shop rồi tải lại dữ liệu. `body` = { name, color, apiKey, sharedSecret, etsyShopId } (khi sửa, trường
+ * không gửi thì giữ nguyên; key để trống cũng giữ nguyên). Trả về shop đã lưu (hoặc true khi xóa), lỗi thì hiện thông
+ * báo và trả về null.
+ */
+async function shopAction(method, id, body) {
+  try {
+    const res = await api(`/shops${id ? `/${id}` : ""}`, { method, body });
+    await reload();
+    return res ?? true;
+  } catch (e) {
+    toast(e.message);
+    return null;
+  }
+}
+const addShop = (body) => shopAction("POST", null, body);
+const updateShop = (id, body) => shopAction("PUT", id, body);
+const removeShop = (id) => shopAction("DELETE", id);
+
 // ---- Etsy
-/** Gọi API Etsy: trạng thái kết nối, đơn hàng, nhập đơn, sản phẩm, doanh số, phí, ngắt kết nối. */
-const etsyStatus = () => api("/etsy/status");
-const etsyOrders = (from, to) => api(`/etsy/orders?from=${from}&to=${to}`);
-const etsyImport = (orders) => api("/etsy/import", { method: "POST", body: { orders } });
-const etsyListings = () => api("/etsy/listings");
+/**
+ * Gọi API Etsy của một shop (`shopId` = id shop trong app): trạng thái kết nối, đơn hàng, nhập đơn, sản phẩm, doanh
+ * số, phí, ngắt kết nối. "Làm mới" và đồng bộ tự động áp dụng cho mọi shop.
+ */
+const etsyStatus = (shopId) => api(`/etsy/status?shopId=${shopId}`);
+const etsyOrders = (shopId, from, to) => api(`/etsy/orders?shopId=${shopId}&from=${from}&to=${to}`);
+const etsyImport = (shopId, orders) => api("/etsy/import", { method: "POST", body: { shopId, orders } });
+const etsyListings = (shopId) => api(`/etsy/listings?shopId=${shopId}`);
 /** Lượt xem / yêu thích của sản phẩm trong khoảng ngày, tính từ số backend ghi lại mỗi ngày. */
-const etsyListingViews = (from, to) => api(`/etsy/listings/views?from=${from}&to=${to}`);
-const etsySales = (from, to) => api(`/etsy/sales?from=${from}&to=${to}`);
-const etsyFees = (from, to) => api(`/etsy/fees?from=${from}&to=${to}`);
+const etsyListingViews = (shopId, from, to) => api(`/etsy/listings/views?shopId=${shopId}&from=${from}&to=${to}`);
+const etsySales = (shopId, from, to) => api(`/etsy/sales?shopId=${shopId}&from=${from}&to=${to}`);
+const etsyFees = (shopId, from, to) => api(`/etsy/fees?shopId=${shopId}&from=${from}&to=${to}`);
 const etsyRefresh = () => api("/etsy/refresh", { method: "POST" });
-const etsySyncAds = (from, to) => api(`/etsy/fees/sync?from=${from}&to=${to}`, { method: "POST" });
-const etsyDisconnect = () => api("/etsy/disconnect", { method: "POST" });
+const etsySyncAds = (shopId, from, to) => api(`/etsy/fees/sync?shopId=${shopId}&from=${from}&to=${to}`, { method: "POST" });
+const etsyDisconnect = (shopId) => api(`/etsy/disconnect?shopId=${shopId}`, { method: "POST" });
+/** Địa chỉ mở trang đăng nhập Etsy cho shop (là link, trình duyệt tự chuyển sang Etsy). */
+const etsyConnectUrl = (shopId) => `${API_BASE}/api/v1/etsy/connect?shopId=${shopId}`;
 /** Trạng thái đồng bộ Etsy tự động (backend tự lấy đơn mới theo chu kỳ). */
 const etsyAutoSync = () => api("/etsy/autosync");
 /** Bật / tắt đồng bộ tự động và chạy đồng bộ ngay. */
@@ -333,6 +428,14 @@ function typedMoney(v) {
 }
 
 /**
+ * Shop chọn trong form ({ shopId }; "" = không thuộc shop nào). Form không có ô Shop (chưa có shop nào, hoặc khoản nhập
+ * từ Etsy) thì trả về rỗng để giữ shop đang có của khoản.
+ */
+function shopOfForm(fd) {
+  return fd.has("shopId") ? { shopId: Number(fd.get("shopId")) || null } : {};
+}
+
+/**
  * Đọc form khoản thu `fd` thành dữ liệu để lưu. Số tiền lưu đúng như gõ, theo loại tiền chọn ở ô "Lưu bằng"
  * (không có ô đó thì theo `ccy`), không quy đổi. Nhóm sản phẩm để null: trang tự đổi tên nhóm gõ vào thành id.
  */
@@ -344,6 +447,8 @@ function incomePayload(fd, ccy) {
     amount: typedMoney(fd.get("amount")) ?? 0,
     currency: currencyOf(fd.get("currency") || ccy),
     referenceCode: fd.get("referenceCode"),
+    statusId: Number(fd.get("statusId")) || null,
+    ...shopOfForm(fd),
     orderCode: String(fd.get("orderCode") || "").trim(),
     saleRegion: String(fd.get("saleRegion") || ""),
     productQty: fd.get("productQty") ? Number(fd.get("productQty")) : null,
@@ -372,6 +477,7 @@ function expensePayload(fd, ccy) {
     recipient: fd.get("recipient"),
     originScope: String(fd.get("originScope") || ""),
     invoiceId: String(fd.get("invoiceId") || "").trim(),
+    ...shopOfForm(fd),
     taxPercent: Number(fd.get("taxPercent") || 0),
     amountAfterTax: afterTax(typedMoney(fd.get("amount")) ?? 0, fd.get("taxPercent")),
     source: "MANUAL",

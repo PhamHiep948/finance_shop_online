@@ -23,11 +23,11 @@ namespace Fin.Service.Finance.Services
         }
 
         /// <summary>
-        /// Luồng: bỏ đơn đã có khoản (kể cả trong thùng rác), đơn trùng và đơn thiếu dữ liệu → tạo khoản thu và ghi lịch sử
-        /// trong một transaction. Đơn Etsy là dữ liệu gốc (chỉ đọc, không bao giờ trùng) nên được nhập cả vào kỳ đã khóa sổ:
+        /// Đơn thuộc shop `shopId`. Luồng: bỏ đơn đã có khoản (kể cả trong thùng rác), đơn trùng và đơn thiếu dữ liệu → tạo khoản thu với trạng thái
+        /// đơn mặc định người dùng đã chọn (không lấy trạng thái của Etsy) và ghi lịch sử trong một transaction. Đơn Etsy là dữ liệu gốc (chỉ đọc, không bao giờ trùng) nên được nhập cả vào kỳ đã khóa sổ:
         /// đó là cách bổ sung đơn của tháng / quý đã qua. Trả về số đơn đã nhập và số đơn bỏ qua.
         /// </summary>
-        public async Task<EtsyImportResponse> ImportAsync(IReadOnlyCollection<EtsyOrderDto> orders, string auditNote, CancellationToken cancellationToken)
+        public async Task<EtsyImportResponse> ImportAsync(IReadOnlyCollection<EtsyOrderDto> orders, long shopId, string auditNote, CancellationToken cancellationToken)
         {
             if (orders.Count == 0)
             {
@@ -45,9 +45,10 @@ namespace Fin.Service.Finance.Services
                 return new EtsyImportResponse(0, orders.Count);
             }
 
+            var statusId = await _unitOfWork.OrderStatusRepository.GetDefaultIdAsync(cancellationToken);
             await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
-                var entries = fresh.Select(ToEntry).ToList();
+                var entries = fresh.Select(o => ToEntry(o, shopId, statusId)).ToList();
                 entries.ForEach(_unitOfWork.LedgerEntryRepository.Add);
                 await _unitOfWork.CommitAsync(cancellationToken);
                 foreach (var entry in entries)
@@ -69,9 +70,9 @@ namespace Fin.Service.Finance.Services
 
         /// <summary>
         /// Tạo khoản thu từ một đơn Etsy. Số tiền lưu đúng loại tiền của đơn (EUR lưu EUR, USD lưu USD), không quy đổi.
-        /// Etsy không có nhóm sản phẩm nên để trống, người dùng tự chọn sau.
+        /// Etsy không có nhóm sản phẩm nên để trống, người dùng tự chọn sau. Trạng thái đơn là `statusId` (trạng thái mặc định).
         /// </summary>
-        private static LedgerEntry ToEntry(EtsyOrderDto order)
+        private static LedgerEntry ToEntry(EtsyOrderDto order, long shopId, long? statusId)
         {
             var description = order.Description.Trim();
             var entry = new LedgerEntry
@@ -87,6 +88,8 @@ namespace Fin.Service.Finance.Services
                 ProductQty = order.Quantity,
                 PaymentMethod = SalesValues.PaymentCreditCard,
                 Source = EntrySources.Etsy,
+                StatusId = statusId,
+                ShopId = shopId,
                 Details = new LedgerDetails
                 {
                     ItemTotal = order.ItemTotal,

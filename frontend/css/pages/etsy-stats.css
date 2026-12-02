@@ -1,0 +1,69 @@
+/* Trang Sản phẩm & Quảng cáo (#/etsy-stats): bảng sản phẩm, lượt xem, phí quảng cáo. */
+
+/* ---- Sản phẩm & Quảng cáo (#/etsy-stats) */
+.es-filters { border-top: 0; border-radius: 12px; border: 1px solid var(--border); }
+
+.es-card-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
+
+.es-card-title svg { color: #F1641E; }
+
+.es-product { display: flex; align-items: center; gap: 10px; min-width: 240px; max-width: 340px; }
+
+.es-thumb { width: 44px; height: 44px; flex: none; border-radius: 8px; object-fit: cover; background: var(--border); }
+
+.es-thumb-empty { display: grid; place-items: center; color: var(--text-secondary); }
+
+.es-product-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+
+.es-title { color: inherit; text-decoration: none; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.es-title:hover { color: var(--primary); text-decoration: underline; }
+
+.es-views { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+
+.es-bar { display: block; width: 90px; height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; }
+
+.es-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
+
+.es-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 10px 16px 14px; font-size: 12px; line-height: 1.5; }
+
+.es-note code { font-size: 11px; }
+
+@media (max-width: 900px) {
+  .es-product { min-width: 200px; }
+}
+
+.es-ads-warn { margin: 0 16px 10px; }
+
+.es-sortbar { display: inline-flex; align-items: center; gap: 6px; }
+
+.es-sortbar-label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+
+.es-sortbar .rpt-select { min-width: 130px; height: 34px; }
+
+.es-sort-dir { white-space: nowrap; }
+
+.es-sort-arrow { display: inline-flex; transition: transform .15s; }
+
+.es-sort-arrow.up { transform: rotate(180deg); }
+
+.es-sort-th { display: inline-flex; align-items: center; gap: 3px; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
+
+.es-sort-th:hover, .es-sort-th.on { color: var(--primary); }
+
+th.amount .es-sort-th { justify-content: flex-end; }
+
+/* Thông báo lỗi / trống trong bảng Sản phẩm & Quảng cáo: xuống dòng, không kéo bảng tràn ngang. */
+.es-table .empty-state { white-space: normal; }
+
+.es-table .empty-state p { max-width: 720px; margin-left: auto; margin-right: auto; overflow-wrap: anywhere; }
+
+/* Tên sản phẩm dài: xuống dòng, tối đa 2 dòng rồi "…", không tràn sang cột bên cạnh (ô bảng mặc định không xuống dòng). */
+.es-product-text { flex: 1; overflow: hidden; }
+
+.es-table td .es-title { white-space: normal; overflow-wrap: anywhere; }
+
+/* ---- Thanh sắp xếp trên điện thoại: các nút xuống dòng */
+@media (max-width: 640px) {
+  .es-sortbar { flex-wrap: wrap; max-width: 100%; }
+}

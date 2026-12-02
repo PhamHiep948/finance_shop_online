@@ -8,18 +8,18 @@ namespace Fin.Service.Finance.UseCases.Etsy.Commands.Handlers
     /// <summary>Handler MediatR: xóa dữ liệu Etsy đang giữ tạm (nút "Làm mới").</summary>
     public sealed class RefreshEtsyDataHandler : IRequestHandler<RefreshEtsyDataCommand, Response<bool>>
     {
-        private readonly IEtsyClient _etsyClient;
+        private readonly IEtsyClients _etsyClients;
 
         /// <summary>Nhận các phụ thuộc từ DI.</summary>
-        public RefreshEtsyDataHandler(IEtsyClient etsyClient)
+        public RefreshEtsyDataHandler(IEtsyClients etsyClients)
         {
-            _etsyClient = etsyClient;
+            _etsyClients = etsyClients;
         }
 
-        /// <summary>Xóa dữ liệu Etsy đang giữ tạm (nút "Làm mới").</summary>
+        /// <summary>Xóa dữ liệu Etsy đang giữ tạm của mọi shop (nút "Làm mới").</summary>
         public Task<Response<bool>> Handle(RefreshEtsyDataCommand request, CancellationToken cancellationToken)
         {
-            _etsyClient.InvalidateCache();
+            _etsyClients.InvalidateAll();
             return Task.FromResult(Response<bool>.Ok(true));
         }
     }

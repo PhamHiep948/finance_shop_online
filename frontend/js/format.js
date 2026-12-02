@@ -14,6 +14,16 @@ let FX_DAILY = {};
 const SCOPES = [];
 const CATEGORY_GROUPS = [];
 /**
+ * Trạng thái đơn (khoản thu) người dùng tự tạo: { id, name, color (#RRGGBB), isDefault, used }; tải từ backend trong
+ * reload(). Trạng thái có isDefault là trạng thái đơn mới nhận khi thêm tay hoặc nhập từ Etsy.
+ */
+const ORDER_STATUSES = [];
+/**
+ * Shop: { id, name, color (#RRGGBB), used, configured (đã điền key Etsy), apiKeyHint, connected (đã kết nối Etsy),
+ * etsyShopId, manualEtsyShopId }; tải từ backend trong reload(). Key Etsy không bao giờ tải về trình duyệt.
+ */
+const SHOPS = [];
+/**
  * Nhóm sản phẩm (loại thu) và loại chi: giá trị mặc định, được thay bằng dữ liệu backend trong reload().
  */
 const INCOME_CATEGORIES = [{ id: 1, name: "Bán hàng" }, { id: 2, name: "Thu khác" }];
@@ -33,6 +43,14 @@ const CHART_PALETTE = ["#0071e3", "#b3261e", "#1d7a4c", "#9a6700", "#0058b8", "#
 /** Escape chuỗi trước khi chèn vào HTML. */
 function esc(v) {
   return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+/**
+ * Nút "?" nhỏ đặt ở góc phải trên của ô chỉ số; bấm vào thì hiện khung cách tính (xử lý chung ở app.js).
+ * `lines`: các dòng giải thích, thường là công thức rồi đến phép tính với số đang hiện.
+ */
+function helpTipHtml(title, lines) {
+  return `<button type="button" class="kpi-help" data-help-title="${esc(title)}" data-help="${esc(lines.filter(Boolean).join("\n"))}" title="Cách tính" aria-label="Cách tính: ${esc(title)}">?</button>`;
 }
 
 /** Các cột của bảng khoản thu: mã, nhãn, có hiện mặc định không (def), có bắt buộc hiện không (lock). */
@@ -261,6 +279,17 @@ function costOf(income, expenses) {
 function profitOf(income, expenses) {
   return round2(Number(income.amount) - costOf(income, expenses).before);
 }
+/**
+ * Lợi nhuận của đơn theo loại tiền đang xem `ccy` = trước thuế (quy theo ngày khoản thu) − tiền xưởng / ship trước thuế
+ * (quy theo ngày khoản chi). Trừ trên hai số đã quy đổi, đúng như hai cột đang hiện, để không lệch 1 xu do làm tròn
+ * hai lần khi tính bằng USD rồi mới đổi.
+ */
+function profitIn(income, expenses, ccy) {
+  const cost = costOf(income, expenses);
+  const date = income.incomeDate;
+  const costBefore = cost.items.length ? toDisplay(cost.before, ccy, cost.items[0].expenseDate || date) : 0;
+  return round2(toDisplay(income.amount, ccy, date) - costBefore);
+}
 /** Tên chi phí gắn với đơn: trong EU là tiền ship, ngoài EU là tiền xưởng. */
 const costKindLabel = (income) => (income?.saleRegion === "IN_EU" ? "Tiền ship" : "Tiền xưởng");
 /** Nhãn của khoản thu chưa chọn nhóm sản phẩm. */
@@ -288,20 +317,23 @@ function monthLabel(key) {
   const m = Number(key.slice(5));
   return Number.isFinite(m) ? `T${m}` : key;
 }
-/** Gộp thu / chi (trước thuế, USD) theo tháng, sắp tháng tăng dần, để vẽ biểu đồ. */
-function monthlyFrom(inc, exp) {
+/**
+ * Gộp thu / chi (trước thuế) theo tháng, sắp tháng tăng dần, để vẽ biểu đồ. `amountOf(x)` là số tiền cộng vào của
+ * từng khoản (mặc định số USD; trang Báo cáo truyền số đã quy theo tỷ giá ngày của chính khoản đó).
+ */
+function monthlyFrom(inc, exp, amountOf = (x) => Number(x.amount)) {
   const map = {};
   inc.forEach((x) => {
     const k = monthKey(x.incomeDate);
     if (!k) return;
     map[k] = map[k] || { key: k, m: monthLabel(k), income: 0, expense: 0 };
-    map[k].income += Number(x.amount);
+    map[k].income += amountOf(x);
   });
   exp.forEach((x) => {
     const k = monthKey(x.expenseDate);
     if (!k) return;
     map[k] = map[k] || { key: k, m: monthLabel(k), income: 0, expense: 0 };
-    map[k].expense += Number(x.amount);
+    map[k].expense += amountOf(x);
   });
   return Object.values(map).sort((a, b) => a.key.localeCompare(b.key));
 }
@@ -329,15 +361,46 @@ function inRange(date, from, to) {
   if (to && date > to) return false;
   return true;
 }
+/** Màu trạng thái dùng được trong CSS: đúng dạng #RRGGBB thì giữ, không thì màu xám. */
+function statusColor(c) {
+  return /^#[0-9a-f]{6}$/i.test(String(c || "")) ? c : "#64748B";
+}
+/** Trạng thái mặc định (đơn mới nhận trạng thái này); chưa có trạng thái nào thì null. */
+function defaultStatus() {
+  return ORDER_STATUSES.find((x) => x.isDefault) || ORDER_STATUSES[0] || null;
+}
 /**
- * Trạng thái hiển thị của khoản: chờ xử lý, bản nháp; chưa lưu trạng thái riêng thì khoản đã ghi vào sổ là đã hoàn
- * thành.
+ * Trạng thái hiển thị của khoản. Khoản thu: trạng thái đơn đã chọn { t: tên, color }, chưa có thì null. Khoản chi
+ * không có trạng thái riêng: đã ghi vào sổ là hoàn tất.
  */
-function recStatus(id, kind, rec) {
-  const code = rec?.recordStatus;
-  if (code === "PENDING") return { k: "pending", t: "Chờ xử lý" };
-  if (code === "DRAFT") return { k: "draft", t: "Bản nháp" };
-  return { k: "done", t: kind === "expense" ? "Hoàn tất" : "Hoàn thành" };
+function recStatus(kind, rec) {
+  if (kind !== "income") return { t: "Hoàn tất", color: "" };
+  const st = ORDER_STATUSES.find((x) => String(x.id) === String(rec?.statusId));
+  return st ? { t: st.name, color: statusColor(st.color) } : null;
+}
+/**
+ * HTML nhãn trạng thái. Trạng thái đơn tô theo màu người dùng chọn (biến CSS --st) và không dịch tên; khoản chi dùng
+ * nhãn xanh "Hoàn tất". `st` null thì không hiện gì.
+ */
+function statusBadgeHtml(st, extraCls = "") {
+  if (!st) return "";
+  const cls = `badge${extraCls ? ` ${extraCls}` : ""}`;
+  return st.color
+    ? `<span class="${cls} status-badge" style="--st: ${statusColor(st.color)}" translate="no">${esc(st.t)}</span>`
+    : `<span class="${cls} ok">${esc(st.t)}</span>`;
+}
+/** Shop theo id; không có (hoặc khoản không thuộc shop nào) thì null. */
+function shopById(id) {
+  return id == null || id === "" ? null : SHOPS.find((x) => String(x.id) === String(id)) || null;
+}
+/**
+ * HTML nhãn shop của khoản, tô theo màu shop, không dịch tên. Chỉ hiện khi có từ 2 shop trở lên (một shop thì nhãn không
+ * giúp phân biệt gì); khoản không thuộc shop nào thì không hiện. `force` = hiện cả khi chỉ có một shop.
+ */
+function shopBadgeHtml(id, extraCls = "", force = false) {
+  const shop = shopById(id);
+  if (!shop || (SHOPS.length < 2 && !force)) return "";
+  return `<span class="badge status-badge shop-badge${extraCls ? ` ${extraCls}` : ""}" style="--st: ${statusColor(shop.color)}" translate="no">${esc(shop.name)}</span>`;
 }
 /** Tên kênh bán. */
 function salesChannelLabel(v) {

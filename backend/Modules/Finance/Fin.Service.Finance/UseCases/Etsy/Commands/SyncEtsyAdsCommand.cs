@@ -10,6 +10,8 @@ namespace Fin.Service.Finance.UseCases.Etsy.Commands
     /// </summary>
     public sealed class SyncEtsyAdsCommand : IRequest<Response<EtsyAdsSyncResponse>>
     {
+        /// <summary>Shop cần cập nhật phí quảng cáo.</summary>
+        public long ShopId { get; set; }
         public string? From { get; set; }
         public string? To { get; set; }
     }

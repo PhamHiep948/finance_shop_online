@@ -1,6 +1,7 @@
-// Handler xử lý: ngắt kết nối Etsy (xóa token và dữ liệu giữ tạm).
-using Fin.Infrastructure.Finance.Interfaces;
+// Handler xử lý: ngắt kết nối Etsy của một shop (xóa token và dữ liệu giữ tạm, giữ key).
+using Fin.Infrastructure.Shared.ErrorCodes;
 using Fin.Infrastructure.Shared.Wrappers;
+using Fin.Service.Finance.Services;
 using MediatR;
 
 namespace Fin.Service.Finance.UseCases.Etsy.Commands.Handlers
@@ -8,19 +9,23 @@ namespace Fin.Service.Finance.UseCases.Etsy.Commands.Handlers
     /// <summary>Handler MediatR: ngắt kết nối Etsy (xóa token và dữ liệu giữ tạm).</summary>
     public sealed class DisconnectEtsyHandler : IRequestHandler<DisconnectEtsyCommand, Response<bool>>
     {
-        private readonly IEtsyClient _etsyClient;
+        private readonly EtsyShopAccess _shops;
 
         /// <summary>Nhận các phụ thuộc từ DI.</summary>
-        public DisconnectEtsyHandler(IEtsyClient etsyClient)
+        public DisconnectEtsyHandler(EtsyShopAccess shops)
         {
-            _etsyClient = etsyClient;
+            _shops = shops;
         }
 
         /// <summary>Ngắt kết nối Etsy (xóa token và dữ liệu giữ tạm).</summary>
-        public Task<Response<bool>> Handle(DisconnectEtsyCommand request, CancellationToken cancellationToken)
+        public async Task<Response<bool>> Handle(DisconnectEtsyCommand request, CancellationToken cancellationToken)
         {
-            _etsyClient.Disconnect();
-            return Task.FromResult(Response<bool>.Ok(true));
+            if (await _shops.ClientAsync(request.ShopId, cancellationToken) is not { } client)
+            {
+                return Response<bool>.Fail(ErrorCodeEnum.SHP_ERR_001);
+            }
+            client.Disconnect();
+            return Response<bool>.Ok(true);
         }
     }
 }

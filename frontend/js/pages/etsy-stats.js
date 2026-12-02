@@ -3,6 +3,7 @@
 // là hiệu của hai ngày đã ghi. Khoảng bắt đầu trước ngày app ghi đầu tiên thì không tính được (chỉ có phần tăng từ ngày
 // đó, nhỏ hơn số thật nhiều), nên hiện tổng từ lúc đăng kèm phần tăng đã ghi được. Số bán tính theo khoảng thời gian chọn.
 // Tiền quảng cáo lấy từ sổ Etsy Payments; backend tự ghi / cập nhật mỗi giờ thành khoản chi "Quảng cáo" của từng tháng.
+// Có nhiều shop thì xem từng shop một (ô chọn shop trên trang, mặc định theo shop đang xem ở thanh trên cùng).
 /** Các nút chọn nhanh khoảng thời gian. */
 const ES_PRESETS = [["month", "Tháng này"], [3, "3 tháng"], [6, "6 tháng"], [12, "12 tháng"]];
 /** Số bán lấy theo đơn Etsy: mỗi lần tối đa 1 năm (giới hạn của backend). */
@@ -20,10 +21,12 @@ const EtsyStatsPage = {
 
   /**
    * Trạng thái ban đầu: khoảng 3 tháng (preset: "month" | 3 | 6 | 12 | "custom" = tự chọn từ ngày → đến ngày), sắp
-   * theo lượt xem, trang 1, chưa có dữ liệu.
+   * theo lượt xem, trang 1, chưa có dữ liệu, chưa chọn shop (`shopId`, chọn khi danh sách shop đã tải; `seenView` =
+   * shop đang xem ở thanh trên cùng lần gần nhất, để đổi theo khi người dùng chọn shop khác ở đó).
    */
   init() {
     this.s = {
+      shopId: null, seenView: undefined,
       preset: 3, from: "", to: "", sort: "views", sortDir: "desc", search: "", page: 1,
       status: null, listings: null, sales: null, fees: null, views: null,
       listingsError: "", salesError: "", feesError: "", viewsError: "",
@@ -76,14 +79,40 @@ const EtsyStatsPage = {
   },
 
   /**
-   * Tải dữ liệu: trạng thái kết nối, sản phẩm, số bán và tiền quảng cáo gọi cùng lúc, phần nào về trước hiện trước.
-   * `all` = tải lại cả danh sách sản phẩm (mở trang, Làm mới); đổi ngày thì chỉ số bán và quảng cáo đổi theo.
-   * Kết quả của khoảng ngày cũ (đã đổi ngày trong lúc chờ) thì bỏ.
+   * Chọn shop để xem: shop đang xem ở thanh trên cùng đổi sang một shop cụ thể thì theo shop đó; shop đang chọn không
+   * còn thì lấy shop đang xem → shop đầu tiên đã kết nối → shop đầu tiên. Đổi shop thì phải tải lại dữ liệu.
+   */
+  pickShop() {
+    const s = this.s;
+    if (store.shop !== s.seenView) {
+      s.seenView = store.shop;
+      const viewed = viewedShop();
+      if (viewed && viewed.id !== s.shopId) this.switchShop(viewed.id);
+    }
+    if (!shopById(s.shopId)) {
+      const next = viewedShop()?.id ?? SHOPS.find((x) => x.connected)?.id ?? SHOPS[0]?.id ?? null;
+      if (next !== s.shopId) this.switchShop(next);
+    }
+  },
+
+  /** Đổi sang shop `id`: bỏ dữ liệu của shop cũ để lần vẽ sau tải lại. */
+  switchShop(id) {
+    Object.assign(this.s, {
+      shopId: id, status: null, listings: null, sales: null, fees: null, views: null, page: 1,
+      listingsError: "", salesError: "", feesError: "", viewsError: "", loading: false, loaded: false,
+    });
+  },
+
+  /**
+   * Tải dữ liệu của shop đang chọn: trạng thái kết nối, sản phẩm, số bán và tiền quảng cáo gọi cùng lúc, phần nào về
+   * trước hiện trước. `all` = tải lại cả danh sách sản phẩm (mở trang, Làm mới); đổi ngày thì chỉ số bán và quảng cáo
+   * đổi theo. Kết quả của khoảng ngày / shop cũ (đã đổi trong lúc chờ) thì bỏ.
    */
   async load(all = true) {
     const s = this.s;
     const r = this.range();
-    const key = `${r.from}|${r.to}`;
+    const shopId = s.shopId;
+    const key = `${shopId}|${r.from}|${r.to}`;
     s.rangeKey = key;
     s.loading = true;
     if (all) s.listings = null;
@@ -94,14 +123,14 @@ const EtsyStatsPage = {
     const show = () => { if (current.page === this) this.render(this.root); };
     const same = () => s.rangeKey === key;
     const jobs = [
-      etsyStatus().then((v) => { s.status = v; }, () => { s.status = null; }).finally(show),
-      etsySales(r.from, r.to).then(
+      etsyStatus(shopId).then((v) => { if (same()) s.status = v; }, () => { if (same()) s.status = null; }).finally(show),
+      etsySales(shopId, r.from, r.to).then(
         (v) => { if (same()) { s.sales = v; s.salesError = ""; } },
         (e) => { if (same()) s.salesError = e.message; }).finally(show),
-      etsyListingViews(r.from, r.to).then(
+      etsyListingViews(shopId, r.from, r.to).then(
         (v) => { if (same()) { s.views = v; s.viewsError = ""; } },
         (e) => { if (same()) s.viewsError = e.message; }).finally(show),
-      etsyFees(r.from, r.to).then(
+      etsyFees(shopId, r.from, r.to).then(
         (v) => {
           if (!same()) return;
           s.fees = v;
@@ -111,9 +140,9 @@ const EtsyStatsPage = {
         (e) => { if (same()) s.feesError = e.message; }).finally(show),
     ];
     if (all) {
-      jobs.push(etsyListings().then(
-        (v) => { s.listings = v; s.listingsError = ""; },
-        (e) => { s.listingsError = e.message; }).finally(show));
+      jobs.push(etsyListings(shopId).then(
+        (v) => { if (s.shopId === shopId) { s.listings = v; s.listingsError = ""; } },
+        (e) => { if (s.shopId === shopId) s.listingsError = e.message; }).finally(show));
     }
     await Promise.all(jobs);
     if (!same()) return;
@@ -138,12 +167,12 @@ const EtsyStatsPage = {
     const r = this.range();
     s.syncing = true;
     try {
-      const res = await etsySyncAds(r.from, r.to);
+      const res = await etsySyncAds(s.shopId, r.from, r.to);
       if (res.created || res.updated) {
         toast(`Đã cập nhật tiền quảng cáo vào Khoản chi (${res.created} tháng mới, ${res.updated} tháng cập nhật)`);
         reload();
       }
-      const fees = await etsyFees(r.from, r.to);
+      const fees = await etsyFees(s.shopId, r.from, r.to);
       if (s.rangeKey === key) s.fees = fees;
     } catch (e) {
       if (s.rangeKey === key) s.feesError = e.message;
@@ -173,20 +202,26 @@ const EtsyStatsPage = {
   },
 
   /**
-   * HTML trạng thái kết nối Etsy: đang kiểm tra, chưa điền key / key lỗi, chưa kết nối, hoặc đã kết nối.
+   * HTML trạng thái kết nối Etsy của shop đang chọn: đang kiểm tra, chưa điền key / key lỗi (mở Quản lý shop để nhập),
+   * chưa kết nối, hoặc đã kết nối (không hiện gì).
    */
   statusHtml() {
     const st = this.s.status;
     if (this.s.loading && !st) return '<div class="etsy-status">Đang kiểm tra kết nối…</div>';
     if (!st || !st.configured || st.keyError) {
-      return `<div class="etsy-status">${icon("link", 16)}<div>Đồng bộ Etsy chưa sẵn sàng (chưa có key Etsy).</div></div>`;
+      return `
+        <div class="etsy-status warn">
+          ${icon("key-round", 16)}
+          <div><b>Shop này chưa dùng được Etsy.</b> ${st?.keyError ? `<span class="muted">${esc(st.keyError)}</span>` : "Nhập Keystring và Shared Secret của app Etsy trong Quản lý shop."}</div>
+          <button class="btn primary sm" type="button" data-open-shops="${this.s.shopId}">${icon("key-round", 14)} Nhập key</button>
+        </div>`;
     }
     if (!st.connected) {
       return `
         <div class="etsy-status">
           ${icon("link", 16)}
           <div><b>Chưa đăng nhập Etsy.</b> Bấm nút bên phải để cấp quyền đọc đơn hàng, sản phẩm và phí của shop.</div>
-          <a class="btn primary sm" href="${API_BASE}/api/v1/etsy/connect">${icon("link", 14)} Kết nối Etsy</a>
+          <a class="btn primary sm" href="${esc(etsyConnectUrl(this.s.shopId))}">${icon("link", 14)} Kết nối Etsy</a>
         </div>`;
     }
     return "";
@@ -199,7 +234,7 @@ const EtsyStatsPage = {
       <div class="empty-state">
         <strong>${esc(title)}</strong>
         <p>${esc(message)}</p>
-        ${reconnect ? `<a class="btn primary sm" href="${API_BASE}/api/v1/etsy/connect">${icon("link", 14)} Kết nối Etsy lại</a>` : ""}
+        ${reconnect ? `<a class="btn primary sm" href="${esc(etsyConnectUrl(this.s.shopId))}">${icon("link", 14)} Kết nối Etsy lại</a>` : ""}
       </div>`;
   },
 
@@ -493,13 +528,25 @@ const EtsyStatsPage = {
   },
 
   /**
-   * Vẽ trang và gắn sự kiện. Đã biết là chưa kết nối Etsy thì chỉ hiện hướng dẫn; còn lại vẽ ngay phần nào đã có dữ
-   * liệu. Ô tìm kiếm: chỉ vẽ lại bảng khi gõ, giữ nguyên con trỏ.
+   * Vẽ trang và gắn sự kiện. Chờ danh sách shop tải xong rồi chọn shop; chưa có shop nào thì chỉ hiện nút thêm shop.
+   * Đã biết là shop chưa kết nối Etsy thì chỉ hiện hướng dẫn; còn lại vẽ ngay phần nào đã có dữ liệu. Ô tìm kiếm: chỉ
+   * vẽ lại bảng khi gõ, giữ nguyên con trỏ.
    */
   render(root) {
     if (!root) return;
     this.root = root;
     const s = this.s;
+    if (store.loading && !SHOPS.length) { root.innerHTML = '<div class="etsy-status">Đang tải…</div>'; return; }
+    this.pickShop();
+    if (!s.shopId) {
+      root.innerHTML = `
+        <div class="etsy-status">
+          ${icon("store", 16)}
+          <div><b>Chưa có shop nào.</b> Thêm shop và nhập key app Etsy để xem sản phẩm, lượt xem và tiền quảng cáo.</div>
+          <button class="btn primary sm" type="button" data-open-shops>${icon("plus", 14)} Thêm shop</button>
+        </div>`;
+      return;
+    }
     if (!s.loaded && !s.loading) { this.load(); return; }
     const ready = s.status ? s.status.ready : true;
     const r = this.range();
@@ -508,6 +555,9 @@ const EtsyStatsPage = {
     root.innerHTML = `
       ${this.statusHtml()}
       <div class="record-filters es-filters">
+        <div class="rpt-ctl"><span>Shop</span>
+          <select class="rpt-select" data-field="shop" aria-label="Shop">${optionsHtml(SHOPS.map((x) => [x.id, x.connected ? x.name : `${x.name} (chưa kết nối)`]), s.shopId)}</select>
+        </div>
         <div class="rpt-ctl"><span>Chọn nhanh</span><div class="rpt-seg" role="group">${seg}</div></div>
         <div class="rpt-ctl">
           <span>Từ ngày → đến ngày</span>
@@ -556,6 +606,7 @@ const EtsyStatsPage = {
       },
       change: (e) => {
         if (e.target.dataset.field === "sort") { this.setSort(e.target.value, false); this.render(root); return; }
+        if (e.target.dataset.field === "shop") { this.switchShop(Number(e.target.value)); this.render(root); return; }
         const field = e.target.dataset.range;
         if (field && e.target.value) this.setCustom(field, e.target.value);
       },

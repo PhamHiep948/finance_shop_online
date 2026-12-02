@@ -17,17 +17,17 @@ namespace Fin.Infrastructure.Finance.Repositories
             _dbContext = dbContext;
         }
 
-        /// <summary>Ngày nhỏ nhất có ghi số; bảng trống thì null.</summary>
-        public async Task<DateOnly?> GetFirstDateAsync(CancellationToken cancellationToken)
+        /// <summary>Ngày nhỏ nhất có ghi số của shop; shop chưa có dòng nào thì null.</summary>
+        public async Task<DateOnly?> GetFirstDateAsync(long shopId, CancellationToken cancellationToken)
         {
-            return await _dbContext.EtsyListingDailyStats.MinAsync(x => (DateOnly?)x.Date, cancellationToken);
+            return await _dbContext.EtsyListingDailyStats.Where(x => x.ShopId == shopId).MinAsync(x => (DateOnly?)x.Date, cancellationToken);
         }
 
-        /// <summary>Với mỗi sản phẩm: tìm ngày gần nhất ≤ `onOrBefore` rồi lấy dòng của ngày đó.</summary>
-        public async Task<List<EtsyListingDailyStat>> GetLatestAsync(DateOnly onOrBefore, CancellationToken cancellationToken)
+        /// <summary>Với mỗi sản phẩm của shop: tìm ngày gần nhất ≤ `onOrBefore` rồi lấy dòng của ngày đó.</summary>
+        public async Task<List<EtsyListingDailyStat>> GetLatestAsync(long shopId, DateOnly onOrBefore, CancellationToken cancellationToken)
         {
             var latest = _dbContext.EtsyListingDailyStats
-                .Where(x => x.Date <= onOrBefore)
+                .Where(x => x.ShopId == shopId && x.Date <= onOrBefore)
                 .GroupBy(x => x.ListingId)
                 .Select(g => new { ListingId = g.Key, Date = g.Max(x => x.Date) });
             return await _dbContext.EtsyListingDailyStats.AsNoTracking()

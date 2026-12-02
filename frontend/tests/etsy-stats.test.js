@@ -11,31 +11,35 @@ const salesFor = (from) => (from >= "2026-09-01"
   ? { orders: 2, items: 3, revenue: 40, listings: [{ listingId: 1, sold: 3, orders: 2, revenue: 27 }] }
   : { orders: 5, items: 9, revenue: 100, listings: [{ listingId: 1, sold: 9, orders: 5, revenue: 81 }] });
 /**
- * Nạp trang với API giả: ghi lại các lần gọi; số bán / quảng cáo theo đúng khoảng ngày được hỏi; app ghi lượt xem từ
- * 01/09/2026 (tháng 9 sản phẩm 1 có 30 lượt xem, khoảng dài hơn thì 60).
+ * Nạp trang với API giả của shop 1 (shop duy nhất, đã kết nối): ghi lại các lần gọi; số bán / quảng cáo theo đúng khoảng
+ * ngày được hỏi; app ghi lượt xem từ 01/09/2026 (tháng 9 sản phẩm 1 có 30 lượt xem, khoảng dài hơn thì 60).
  */
 function setup() {
   toasts.length = 0;
   calls.length = 0;
-  const { EtsyStatsPage, localISO } = loadScripts(["js/format.js", "js/api.js", "js/pages/etsy-stats.js"], {
+  const { EtsyStatsPage, localISO, SHOPS } = loadScripts(["js/format.js", "js/api.js", "js/pages/etsy-stats.js"], {
     window: {}, location: { protocol: "http:", port: "5500", origin: "http://127.0.0.1:5500" },
     toast: (msg) => toasts.push(msg),
     current: { page: null },
-    store: { ccy: "USD" },
+    store: { ccy: "USD", shop: "", loading: false },
+    viewedShop: () => null,
+    etsyConnectUrl: (shopId) => `/api/v1/etsy/connect?shopId=${shopId}`,
     etsyStatus: async () => { calls.push("status"); return { ready: true }; },
     etsyListings: async () => { calls.push("listings"); return [{ listingId: 1, title: "Lilie", views: 100, favorites: 10, price: 9, currency: "EUR" }]; },
-    etsySales: async (from, to) => { calls.push(`sales ${from} ${to}`); return salesFor(from, to); },
-    etsyListingViews: async (from, to) => {
+    etsySales: async (shopId, from, to) => { calls.push(`sales ${from} ${to}`); return salesFor(from, to); },
+    etsyListingViews: async (shopId, from, to) => {
       calls.push(`views ${from} ${to}`);
       const n = from >= "2026-09-01" ? 30 : 60;
       return { from, to, trackedSince: "2026-09-01", complete: from > "2026-09-01", views: n, favorites: 3, listings: [{ listingId: 1, views: n, favorites: 3 }] };
     },
-    etsyFees: async (from, to) => { calls.push(`fees ${from} ${to}`); return { rangeAdsUsd: from >= "2026-09-01" ? 5 : 12, months: [] }; },
+    etsyFees: async (shopId, from, to) => { calls.push(`fees ${from} ${to}`); return { rangeAdsUsd: from >= "2026-09-01" ? 5 : 12, months: [] }; },
     etsyRefresh: async () => { calls.push("refresh"); },
-    etsySyncAds: async (from, to) => { calls.push(`sync ${from} ${to}`); return { created: 1, updated: 0 }; },
+    etsySyncAds: async (shopId, from, to) => { calls.push(`sync ${from} ${to}`); return { created: 1, updated: 0 }; },
     reload: () => { calls.push("reload"); },
-  })(["EtsyStatsPage", "localISO"]);
+  })(["EtsyStatsPage", "localISO", "SHOPS"]);
+  SHOPS.push({ id: 1, name: "Shop A", color: "#F1641E", connected: true });
   EtsyStatsPage.init();
+  EtsyStatsPage.s.shopId = 1;
   return { page: EtsyStatsPage, localISO };
 }
 

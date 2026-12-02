@@ -34,7 +34,7 @@ namespace Fin.Tests.Unit.Services
 
         /// <summary>Tạo bộ nhập phí quảng cáo (tắt khóa sổ).</summary>
         private EtsyAdsImporter Importer() =>
-            new(_unitOfWork, _etsy, new AuditTrail(_unitOfWork), EtsyOptionsFor.Shop(), Today, PeriodLockOff());
+            new(_unitOfWork, new FakeEtsyClients(_etsy), new AuditTrail(_unitOfWork), EtsyOptionsFor.Shop(), Today, PeriodLockOff());
 
         /// <summary>Quy tắc khóa sổ đang tắt.</summary>
         private static PeriodLockPolicy PeriodLockOff() =>
@@ -47,7 +47,7 @@ namespace Fin.Tests.Unit.Services
             {
                 Kind = LedgerKinds.Expense, Date = new DateOnly(2026, 9, 30), Description = "Quảng cáo Etsy tháng 09/2026",
                 CategoryId = AdsCategory, OrderCode = "ADS-2026-09", SalesChannel = SalesValues.ChannelEtsy, Payee = "Etsy",
-                Source = EntrySources.Etsy, Details = new LedgerDetails { ReferenceCode = "ADS-2026-09", EtsyAmount = 8m },
+                Source = EntrySources.Etsy, ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, Details = new LedgerDetails { ReferenceCode = "ADS-2026-09", EtsyAmount = 8m },
             };
             entry.SetAmounts(8m, 0);
             _unitOfWork.WithEntry(entry);
@@ -71,7 +71,7 @@ namespace Fin.Tests.Unit.Services
             var order = new LedgerEntry
             {
                 Kind = LedgerKinds.Income, Date = new DateOnly(2026, 9, 12), Description = "Lilie", OrderCode = "4136894034",
-                SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy, CurrencyCode = "USD",
+                SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy, ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, CurrencyCode = "USD",
             };
             order.SetAmounts(21.88m, 19m, 26.04m);
             _unitOfWork.WithEntry(order);
@@ -92,7 +92,7 @@ namespace Fin.Tests.Unit.Services
             var order = new LedgerEntry
             {
                 Kind = LedgerKinds.Income, Date = new DateOnly(2026, 9, 12), Description = "Lilie", OrderCode = "4136894034",
-                SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy, CurrencyCode = "EUR",
+                SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy, ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, CurrencyCode = "EUR",
                 Details = new LedgerDetails { ReferenceCode = "ETSY-4136894034", Note = "Nhập từ Etsy (DE, EUR)." },
             };
             order.SetAmounts(21.88m, 19m, 26.04m);
@@ -142,7 +142,7 @@ namespace Fin.Tests.Unit.Services
 
             Assert.Equal(("ADS-2026-09", SalesValues.ChannelEtsy, EntrySources.Etsy), (entry.OrderCode, entry.SalesChannel, entry.Source));
             _etsy.LedgerEntries.Add(new EtsyLedgerEntry(1, new DateOnly(2026, 9, 3), "PROLIST", "Etsy Ads", -8m, "USD"));
-            var again = await Importer().SyncAsync(new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 1), "test", CancellationToken.None);
+            var again = await Importer().SyncAsync(InMemoryFinanceUnitOfWork.DefaultShopId, new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 1), "test", CancellationToken.None);
             Assert.Equal((0, 0), (again.Created, again.Updated));
             Assert.Single(_unitOfWork.Entries, e => e.OrderCode == "ADS-2026-09");
             Assert.Equal(9.5m, entry.Amount);
@@ -171,7 +171,7 @@ namespace Fin.Tests.Unit.Services
             var order = new LedgerEntry
             {
                 Kind = LedgerKinds.Income, Date = new DateOnly(2026, 9, 3), Description = "Lilie", OrderCode = "4136894034",
-                SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy,
+                SalesChannel = SalesValues.ChannelEtsy, Source = EntrySources.Etsy, ShopId = InMemoryFinanceUnitOfWork.DefaultShopId,
             };
             order.SetAmounts(20m, 0);
             _unitOfWork.WithEntry(order);
@@ -201,7 +201,7 @@ namespace Fin.Tests.Unit.Services
         {
             var services = new ServiceCollection()
                 .AddSingleton<IFinanceUnitOfWork>(_unitOfWork)
-                .AddSingleton<IEtsyClient>(_etsy)
+                .AddSingleton<IEtsyClients>(new FakeEtsyClients(_etsy))
                 .AddSingleton<IOptionsMonitor<EtsyOptions>>(EtsyOptionsFor.Shop())
                 .AddSingleton<TimeProvider>(Today)
                 .AddScoped<AuditTrail>()
@@ -211,7 +211,7 @@ namespace Fin.Tests.Unit.Services
                 .AddSingleton(PeriodLockOff())
                 .BuildServiceProvider();
             var store = savedState ?? new MemoryStateStore();
-            var runner = new EtsyAutoSyncRunner(services.GetRequiredService<IServiceScopeFactory>(), _etsy, store,
+            var runner = new EtsyAutoSyncRunner(services.GetRequiredService<IServiceScopeFactory>(), services.GetRequiredService<IEtsyClients>(), store,
                 EtsyOptionsFor.Shop(), Today, NullLogger<EtsyAutoSyncRunner>.Instance);
             return (runner, store);
         }

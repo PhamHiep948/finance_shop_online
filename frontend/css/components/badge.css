@@ -1,0 +1,135 @@
+/* Component nhãn: huy hiệu, nhãn trạng thái đơn, nhãn loại (chữ màu), khu vực bán, phạm vi, nguồn, khóa sổ. */
+
+.pill {
+  display: flex; align-items: center; gap: 8px;
+  border: 1px solid var(--border); background: #fff;
+  border-radius: 4px; padding: 6px 10px;
+  color: var(--text-secondary); font-size: 12px;
+}
+
+.pill select { border: 0; background: transparent; height: auto; padding: 0; width: auto; outline: none; }
+
+td .badge {
+  margin-left: -10px;
+}
+
+.badge {
+  display: inline-flex; align-items: center; min-height: 26px; padding: 2px 10px;
+  border-radius: 999px; font-size: 12px; font-weight: 500; letter-spacing: 0.02em;
+  background: var(--color-neutral-200); color: var(--color-neutral-800); white-space: nowrap;
+  gap: 5px;
+  border: 1px solid transparent;
+}
+
+.badge.ok { background: var(--color-positive-bg); color: var(--color-positive); }
+
+.badge.fail { background: var(--color-critical-bg); color: var(--color-critical); }
+
+.badge.warn { background: var(--color-warning-bg); color: var(--color-warning); }
+
+.badge.mint, .badge.info { background: var(--color-accent-100); color: var(--color-accent-800); }
+
+.badge.pink { background: var(--color-critical-bg); color: var(--color-critical); }
+
+.badge.region-eu { background: var(--color-accent-100); color: var(--color-accent-800); }
+
+.badge.region-out { background: var(--color-warning-bg); color: var(--color-warning); }
+
+.badge.src-excel { background: var(--color-positive-bg); color: var(--color-positive); }
+
+.badge.src-manual { background: var(--color-surface); color: var(--color-neutral-800); border-color: var(--color-neutral-400); }
+
+.badge.scope-int { background: var(--color-critical-bg); color: var(--color-critical); }
+
+.badge.scope-dom { background: var(--color-positive-bg); color: var(--color-positive); }
+
+.cat-tone-0 { background: var(--color-accent-100); color: var(--color-accent-800); }
+
+.cat-tone-1 { background: var(--color-warning-bg); color: var(--color-warning); }
+
+.cat-tone-2 { background: var(--color-positive-bg); color: var(--color-positive); }
+
+.cat-tone-3 { background: var(--color-accent-200); color: var(--color-accent-800); }
+
+.cat-tone-4 { background: var(--color-positive-bg); color: var(--color-accent-800); }
+
+.cat-tone-5 { background: var(--color-critical-bg); color: var(--color-critical); }
+
+.cat-tone-6 { background: var(--color-neutral-200); color: var(--color-neutral-800); }
+
+.cat-tone-7 { background: var(--color-accent-100); color: var(--color-accent-900); }
+
+/* Loại, khu vực / phạm vi trong bảng khoản thu chi là nhãn chữ, không phải huy hiệu nổi bật. */
+.badge.record-list-label {
+  background: transparent;
+  border-color: transparent;
+  color: inherit;
+}
+
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+
+/* Badge trạng thái nhỏ cạnh tên */
+.cell-status-badge {
+  font-size: 10px;
+  padding: 1px 7px;
+  min-height: 18px;
+  margin-left: 6px;
+  vertical-align: middle;
+  display: inline-flex;
+}
+
+/* Trạng thái đơn: nhãn tô theo màu người dùng chọn (--st), ô chọn màu, nút đặt mặc định */
+.badge.status-badge {
+  --st: #64748B;
+  color: var(--st);
+  background: color-mix(in srgb, var(--st) 13%, transparent);
+  border-color: color-mix(in srgb, var(--st) 32%, transparent);
+}
+
+/* Loại chi: chữ màu thay cho nhãn nền */
+.cat-text {
+  display: inline-flex; align-items: center; gap: 7px; background: transparent !important;
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+
+.cat-text.cat-tone-0 { color: #4F46E5; }
+
+.cat-text.cat-tone-1 { color: #B45309; }
+
+.cat-text.cat-tone-2 { color: #047857; }
+
+.cat-text.cat-tone-3 { color: #7C3AED; }
+
+.cat-text.cat-tone-4 { color: #0E7490; }
+
+.cat-text.cat-tone-5 { color: #DC2626; }
+
+.cat-text.cat-tone-6 { color: #475569; }
+
+.cat-text.cat-tone-7 { color: #DB2777; }
+
+/* Chữ màu: khu vực bán / phạm vi */
+.tag-text { font-size: 13px; font-weight: 600; white-space: nowrap; }
+
+.tag-text.tx-eu { color: #2563EB; }
+
+.tag-text.tx-out { color: #C2410C; }
+
+.tag-text.tx-dom { color: #047857; }
+
+.tag-text.tx-int { color: #7C3AED; }
+
+.lock-text { font-size: 13px; font-weight: 600; }
+
+.lock-text.locked { color: #B45309; }
+
+.lock-text.open { color: #047857; font-weight: 500; }
+
+/* Khoản nhập từ Etsy: chỉ xem / xóa */
+.badge.src-etsy { background: #FFF1E8; color: #C2410C; border-color: #FED7AA; }
+
+.danger-text { color: var(--danger) !important; white-space: nowrap; }
+
+a.badge { text-decoration: none; }
+
+a.badge:hover { filter: brightness(.96); }

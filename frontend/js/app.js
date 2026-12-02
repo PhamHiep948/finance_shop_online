@@ -49,7 +49,7 @@ let confirmHandler = null;
 const current = { path: null, page: null, query: new URLSearchParams() };
 
 /**
- * Vẽ khung app một lần: sidebar, topbar (nút ngôn ngữ, loại tiền, sáng / tối), hộp xác nhận, vùng toast; rồi gắn sự
+ * Vẽ khung app một lần: sidebar, topbar (nút menu trên điện thoại, ô chọn shop, nút ngôn ngữ, loại tiền, sáng / tối), hộp xác nhận, vùng toast; rồi gắn sự
  * kiện cho các nút đó và hộp xác nhận (bấm nền hoặc Hủy để đóng, bấm đồng ý thì đóng rồi chạy hàm đã giao).
  */
 function renderShell() {
@@ -85,6 +85,7 @@ function renderShell() {
 
     <div class="workspace-new">
       <header class="workspace-topbar">
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Mở menu" aria-expanded="false">${icon("menu", 20)}</button>
         <div class="topbar-left">
           <div class="topbar-breadcrumb-row">
             <div class="topbar-breadcrumb">
@@ -99,6 +100,7 @@ function renderShell() {
         </div>
         <div class="topbar-right">
           <div class="workspace-tools">
+            <div class="shop-picker" id="shop-picker"></div>
             <div class="ccy-toggle" id="lang-toggle" role="group" aria-label="Ngôn ngữ giao diện" translate="no"></div>
             <div class="ccy-toggle" id="ccy-toggle" role="group" aria-label="Tiền hiển thị"></div>
             <button type="button" class="workspace-tool-btn" id="theme-btn"></button>
@@ -107,6 +109,7 @@ function renderShell() {
       </header>
       <section class="page" id="page"></section>
     </div>
+    <div class="nav-scrim" id="nav-scrim"></div>
 
     <div class="modal-back" id="confirm-modal">
       <div class="modal modal-confirm">
@@ -123,6 +126,8 @@ function renderShell() {
 
     <div class="toast-wrap"></div>`;
 
+  document.getElementById("nav-toggle").addEventListener("click", () => setNavOpen(!document.body.classList.contains("nav-open")));
+  document.getElementById("nav-scrim").addEventListener("click", () => setNavOpen(false));
   document.getElementById("ccy-toggle").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-ccy]");
     if (btn && btn.dataset.ccy !== store.ccy) setCcy(btn.dataset.ccy);
@@ -206,6 +211,15 @@ function navigate(to, replace = false) {
   }
 }
 
+/**
+ * Mở / đóng thanh bên dạng trượt trên điện thoại (màn hình ≤ 640px, CSS ẩn thanh bên và hiện nút menu):
+ * gắn lớp nav-open vào body để CSS trượt thanh bên ra và hiện lớp phủ; bấm lớp phủ hoặc chuyển trang thì đóng.
+ */
+function setNavOpen(open) {
+  document.body.classList.toggle("nav-open", open);
+  document.getElementById("nav-toggle").setAttribute("aria-expanded", String(open));
+}
+
 /** Tách địa chỉ sau dấu # thành đường dẫn (mặc định /dashboard) và tham số. */
 function parseHash() {
   const raw = location.hash.slice(1) || "/dashboard";
@@ -221,6 +235,7 @@ function updateShell(path) {
     ? `<span class="topbar-sep">/</span><span class="topbar-cur">${meta.breadcrumb}</span>`
     : "";
   document.getElementById("page-desc").textContent = meta.desc;
+  setNavOpen(false);
 }
 
 /**
@@ -304,6 +319,45 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("focusout", (e) => {
   if (e.target.classList?.contains("date-text")) commitDateText(e.target, e.relatedTarget);
 });
+/** Khung cách tính đang mở của nút "?" ở ô chỉ số (null = không mở). */
+let kpiHelpPop = null;
+/** Đóng khung cách tính đang mở. */
+function closeKpiHelp() {
+  kpiHelpPop?.remove();
+  kpiHelpPop = null;
+}
+/**
+ * Bấm nút "?" của ô chỉ số: mở khung cách tính ngay dưới nút (bấm lại thì đóng). Chạy ở pha capture và chặn lan ra
+ * ô vì ô ở trang Báo cáo là link mở tab mới. Bấm ra ngoài khung thì đóng.
+ */
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest?.(".kpi-help");
+  if (!btn) {
+    if (kpiHelpPop && !kpiHelpPop.contains(e.target)) closeKpiHelp();
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  const same = kpiHelpPop?.dataset.for === btn.dataset.help;
+  closeKpiHelp();
+  if (same) return;
+  const pop = document.createElement("div");
+  pop.className = "kpi-help-pop";
+  pop.dataset.for = btn.dataset.help;
+  pop.setAttribute("role", "dialog");
+  pop.innerHTML = `<div class="kpi-help-title">${esc(btn.dataset.helpTitle)}</div>${btn.dataset.help.split("\n").map((l) => `<p>${esc(l)}</p>`).join("")}`;
+  document.body.appendChild(pop);
+  const r = btn.getBoundingClientRect();
+  const w = pop.offsetWidth;
+  pop.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
+  pop.style.top = `${r.bottom + 6}px`;
+  kpiHelpPop = pop;
+}, true);
+/** Esc, cuộn trang, đổi cỡ cửa sổ hoặc chuyển trang thì đóng khung cách tính. */
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeKpiHelp(); });
+window.addEventListener("scroll", closeKpiHelp, true);
+window.addEventListener("resize", closeKpiHelp);
+window.addEventListener("hashchange", closeKpiHelp);
 /** Bấm nút lịch cạnh ô ngày thì mở lịch của ô ngày ẩn. */
 document.addEventListener("click", (e) => {
   const btn = e.target.closest?.(".date-pick-btn");
@@ -386,6 +440,7 @@ function initBackToTop() {
 
 // ---- Khởi động
 renderShell();
+initShops();
 applyTheme();
 renderCcyToggle();
 renderLangToggle();

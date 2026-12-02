@@ -1,0 +1,21 @@
+/* Component tab: thanh tab, tab gạch chân, tab con. */
+
+.tabs { display: flex; gap: 4px; }
+
+.tab {
+  border: 0; background: none; padding: 8px 12px; font-weight: 600;
+  color: var(--text-secondary); border-bottom: 2px solid transparent;
+}
+
+.tab.on { color: var(--primary); border-bottom-color: var(--primary); }
+
+.underline-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+
+.tab {
+  cursor: pointer;
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

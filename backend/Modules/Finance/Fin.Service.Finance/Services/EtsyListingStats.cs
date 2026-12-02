@@ -34,9 +34,10 @@ namespace Fin.Service.Finance.Services
         private DateOnly Today => DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
 
         /// <summary>
-        /// Lưu số lượt xem / yêu thích hiện tại của các sản phẩm làm số của hôm nay (đã có dòng hôm nay thì cập nhật).
+        /// Lưu số lượt xem / yêu thích hiện tại của các sản phẩm thuộc shop `shopId` làm số của hôm nay (đã có dòng hôm nay
+        /// thì cập nhật).
         /// </summary>
-        public async Task RecordAsync(IReadOnlyCollection<EtsyListing> listings, CancellationToken cancellationToken)
+        public async Task RecordAsync(long shopId, IReadOnlyCollection<EtsyListing> listings, CancellationToken cancellationToken)
         {
             if (listings.Count == 0)
             {
@@ -53,6 +54,7 @@ namespace Fin.Service.Finance.Services
                 {
                     if (rows.TryGetValue(listing.ListingId, out var row))
                     {
+                        row.ShopId = shopId;
                         row.Views = listing.Views;
                         row.Favorites = listing.Favorites;
                     }
@@ -61,6 +63,7 @@ namespace Fin.Service.Finance.Services
                         repository.Add(new EtsyListingDailyStat
                         {
                             ListingId = listing.ListingId,
+                            ShopId = shopId,
                             Date = today,
                             Views = listing.Views,
                             Favorites = listing.Favorites,
@@ -76,14 +79,14 @@ namespace Fin.Service.Finance.Services
         }
 
         /// <summary>
-        /// Lượt xem / yêu thích tăng thêm trong from..to của từng sản phẩm và tổng cộng. Số gốc là số ngay trước khoảng; nếu
+        /// Lượt xem / yêu thích tăng thêm trong from..to của từng sản phẩm thuộc shop `shopId` và tổng cộng. Số gốc là số ngay trước khoảng; nếu
         /// app bắt đầu ghi giữa khoảng thì lấy ngày ghi đầu tiên (Complete = false). Sản phẩm chưa có ở ngày gốc là sản phẩm
         /// đăng sau, nên mọi lượt xem của nó tính vào khoảng. Etsy có thể giảm số (bỏ lượt xem rác) nên hiệu số âm tính là 0.
         /// </summary>
-        public async Task<EtsyListingViewsResponse> GetPeriodAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+        public async Task<EtsyListingViewsResponse> GetPeriodAsync(long shopId, DateOnly from, DateOnly to, CancellationToken cancellationToken)
         {
             var repository = _unitOfWork.EtsyListingStatRepository;
-            var first = await repository.GetFirstDateAsync(cancellationToken);
+            var first = await repository.GetFirstDateAsync(shopId, cancellationToken);
             var response = new EtsyListingViewsResponse
             {
                 From = Iso(from),
@@ -97,8 +100,8 @@ namespace Fin.Service.Finance.Services
             }
 
             var baseDay = from.AddDays(-1) > firstDay ? from.AddDays(-1) : firstDay;
-            var before = (await repository.GetLatestAsync(baseDay, cancellationToken)).ToDictionary(x => x.ListingId);
-            var end = await repository.GetLatestAsync(to, cancellationToken);
+            var before = (await repository.GetLatestAsync(shopId, baseDay, cancellationToken)).ToDictionary(x => x.ListingId);
+            var end = await repository.GetLatestAsync(shopId, to, cancellationToken);
 
             response.Listings = end
                 .Select(e =>

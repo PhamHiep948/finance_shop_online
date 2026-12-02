@@ -22,6 +22,8 @@ namespace Fin.Infrastructure.Finance.Contexts
         public DbSet<CategoryGroup> CategoryGroups => Set<CategoryGroup>();
         public DbSet<Translation> Translations => Set<Translation>();
         public DbSet<EtsyListingDailyStat> EtsyListingDailyStats => Set<EtsyListingDailyStat>();
+        public DbSet<OrderStatus> OrderStatuses => Set<OrderStatus>();
+        public DbSet<Shop> Shops => Set<Shop>();
 
         /// <summary>Nạp mọi cấu hình bảng (IEntityTypeConfiguration) trong assembly này.</summary>
         protected override void OnModelCreating(ModelBuilder modelBuilder)

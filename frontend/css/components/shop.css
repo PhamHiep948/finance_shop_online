@@ -1,0 +1,95 @@
+/* Component nhiều shop: ô chọn shop trên thanh trên cùng, hộp Quản lý shop, chọn shop trong hộp Đồng bộ Etsy. */
+
+/* ---- Nhiều shop: ô chọn shop trên thanh trên cùng, hộp Quản lý shop, chọn shop trong hộp Đồng bộ Etsy */
+.shop-picker { display: inline-flex; align-items: center; gap: 6px; }
+
+.shop-pick {
+  display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 6px 0 12px;
+  border: 1px solid #E2E8F0; border-radius: 10px; background: #FFFFFF; cursor: pointer;
+}
+
+.shop-pick.is-active { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+
+.shop-pick select {
+  border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-primary);
+  max-width: 180px; padding: 0 4px; cursor: pointer; outline: none;
+}
+
+.shop-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--st); border: 1px solid color-mix(in srgb, var(--st) 60%, #94A3B8); flex-shrink: 0; }
+
+.shop-manage-btn { width: auto; min-width: 38px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600; }
+
+.shops-intro { margin: 0 0 12px; font-size: 13px; }
+
+.shop-list { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 12px; }
+
+.shop-list .etsy-empty { padding: 18px; }
+
+.shop-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+
+.shop-row:last-child { border-bottom: 0; }
+
+.shop-row.is-editing { display: block; background: var(--primary-soft); }
+
+.shops-modal > .shop-row.is-editing { border: 1px solid var(--border); border-radius: 10px; }
+
+.shop-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+
+.shop-row-title { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+
+.shop-row-title .badge { max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.shop-row-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+.shop-state { font-size: 12px; color: var(--text-secondary); }
+
+.shop-state.ok { color: #047857; }
+
+.shop-state.warn { color: #B45309; }
+
+.shop-state code, .shop-form-hint code { font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: rgba(15, 23, 42, .06); }
+
+.shop-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+
+.shop-form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+
+.shop-form-grid input:not([type="color"]) {
+  height: 36px; padding: 0 10px; border: 1px solid var(--border-input); border-radius: 8px; font: inherit; font-size: 13px;
+  background: var(--surface, #fff); color: var(--text-primary); min-width: 0;
+}
+
+.shop-form-grid input:focus { outline: 2px solid var(--primary-soft); border-color: var(--primary); }
+
+.shop-form-namebox { display: flex; gap: 8px; }
+
+.shop-form-namebox input[name="name"] { flex: 1; }
+
+.shop-form-namebox .status-color { width: 36px; height: 36px; }
+
+.shop-form-hint { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0 0; font-size: 12px; line-height: 1.5; }
+
+.shop-form-hint svg { flex-shrink: 0; margin-top: 3px; }
+
+.shop-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+
+.shop-add-btn { width: 100%; justify-content: center; border-style: dashed; }
+
+@media (max-width: 640px) {
+  .shop-form-grid { grid-template-columns: 1fr; }
+}
+
+.etsy-shop-pick { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+
+.etsy-shop-pick label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+
+.etsy-shop-pick select { height: 34px; padding: 0 8px; border: 1px solid var(--border-input); border-radius: 8px; font: inherit; font-size: 13px; background: var(--surface, #fff); color: var(--text-primary); }
+
+.etsy-shop-pick .btn { margin-left: auto; }
+
+.shop-row-actions a.btn { text-decoration: none; }
+
+/* ---- Dòng shop trên điện thoại: tên / trạng thái một hàng, các nút xuống hàng dưới */
+@media (max-width: 640px) {
+  .shop-row { flex-wrap: wrap; }
+  .shop-row-main { flex-basis: calc(100% - 30px); }
+}

@@ -1,0 +1,296 @@
+/* Component bảng: bảng dữ liệu, ô theo cột (ngày, mã đơn, số tiền…), sửa nhanh trong ô, kéo giãn cột, phân trang. */
+
+.row-actions { display: flex; align-items: center; gap: 4px; }
+
+input.is-computed, input[readonly].is-computed {
+  background: #F7F8FA; color: var(--text-secondary); cursor: default;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #9CB4CC #EEF3F7;
+  scrollbar-gutter: stable;
+  padding-bottom: 3px;
+}
+
+.table-wrap::-webkit-scrollbar { height: 10px; }
+
+.table-wrap::-webkit-scrollbar-track {
+  background: #EEF3F7;
+  border-radius: 999px;
+  margin-inline: 10px;
+}
+
+.table-wrap::-webkit-scrollbar-thumb {
+  background: #9CB4CC;
+  border: 2px solid #EEF3F7;
+  border-radius: 999px;
+}
+
+.table-wrap::-webkit-scrollbar-thumb:hover { background: #6F91B2; }
+
+table.data-table { min-width: 1280px; }
+
+table.data-table thead th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 11.5px;
+  color: #64748B;
+  background: #FAFBFC;
+  padding: 14px 16px;
+  padding-left: 20px !important;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+table.data-table tbody td {
+  padding: 16px 16px;
+  padding-left: 20px !important;
+  border-bottom: 1px solid #F1F5F9;
+  vertical-align: middle;
+  white-space: nowrap;
+  font-size: 13.5px;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.cell-product-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+/* Hàng nhãn dưới tên sản phẩm: trạng thái, Etsy, chứng từ, khóa sổ nằm cùng một dòng, thẳng lề trái với tên */
+.cell-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+.cell-tags:not(:has(*)) { display: none; }
+
+.cell-product-wrap .cell-tags > * { margin: 0; }
+
+.cell-product { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.cell-link {
+  font: inherit;
+  font-weight: 600;
+  font-size: 13.5px;
+  color: #0F172A;
+  text-align: left;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: inline-block;
+}
+
+.cell-link:hover { color: var(--primary); }
+
+.cell-code {
+  font-weight: 600;
+  color: var(--primary, #2563EB);
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+
+.cell-status-badge {
+  margin-left: -10px;
+}
+
+td .cell-code {
+  margin-left: -6px;
+}
+
+.cell-date {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+td.amount { text-align: left; }
+
+th.amount { text-align: left; }
+
+.cell-creator { font-weight: 500; font-size: 13px; color: var(--text-primary); }
+
+.pager {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 20px; border-top: 1px solid var(--border); flex-wrap: wrap;
+}
+
+.pager-pages { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+
+.pager-info { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+
+.pager-size { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; }
+
+.pager-size input[type="number"] { width: 72px; height: 32px; padding: 0 8px; text-align: right; }
+
+.pager-btn { min-width: 32px; height: 32px !important; padding: 0 8px !important; }
+
+.pager-btn:disabled { opacity: 0.4; pointer-events: none; }
+
+.pager-btn:disabled {
+  cursor: not-allowed;
+}
+
+/* Header table nâng cấp */
+.data-table thead th {
+  background: #F0F4FF;
+  color: #3730A3;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 11px 12px;
+  border-bottom: 2px solid #C7D2FE;
+  white-space: nowrap;
+}
+
+/* Row hover nổi bật hơn */
+.data-table tbody tr.clickable:hover td {
+  background: #F5F7FF;
+}
+
+.data-table tbody tr:nth-child(even) td { background: #FAFBFF; }
+
+.data-table tbody tr:nth-child(odd) td { background: #FFFFFF; }
+
+/* Cell: tên sản phẩm / nội dung */
+td:has(.cell-product-name) {
+  min-width: 180px;
+}
+
+.cell-product-name {
+  display: block;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-product-name:hover { color: var(--primary); text-decoration: underline; }
+
+/* Cell ngày */
+.cell-date {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Cell mã đơn */
+.cell-code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: #F4F6F9;
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+/* Cell người tạo */
+.cell-creator {
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+/* Cell phần trăm thuế */
+.cell-tax-pct {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Cell số lượng */
+.cell-qty {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Số tiền: đậm hơn */
+.data-table td .plus { font-size: 13px; font-weight: 700; }
+
+.data-table td .minus { font-size: 13px; font-weight: 700; }
+
+.data-table td strong.plus,
+.data-table td strong.minus { font-size: 14px; }
+
+/* Title block với count badge */
+.table-title-block { display: flex; flex-direction: column; gap: 2px; }
+
+.table-title-row { display: flex; align-items: center; gap: 10px; }
+
+.cell-attach {
+  display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; padding: 1px 6px;
+  border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 600;
+  vertical-align: middle;
+}
+
+/* Khóa sổ */
+.cell-lock {
+  display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: 4px; vertical-align: middle;
+  border-radius: 50%; background: #F1F5F9; color: #64748B;
+}
+
+.cell-src-etsy {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-left: 4px; border-radius: 9px;
+  background: #FFF1E8; color: #C2410C; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; vertical-align: middle;
+}
+
+table.data-table.fx-table { min-width: 860px; }
+
+.data-table.fx-table tbody tr.fx-now td { background: var(--color-accent-100); }
+
+.cell-fx { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.cell-fx.is-auto { color: var(--text-secondary); }
+
+.cell-sub { margin-top: 2px; font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; }
+
+.cell-src-linked {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-left: 4px; border-radius: 9px;
+  background: var(--primary-soft); color: var(--color-accent-700); font-size: 10.5px; font-weight: 700; vertical-align: middle;
+}
+
+table.data-table.es-table { min-width: 900px; }
+
+table.data-table.es-table-sm { min-width: 600px; }
+
+/* ---- Kéo giãn cột như Excel (js/colresize.js) */
+:where(th.col-resizable) { position: relative; }
+
+.col-resizer {
+  position: absolute; top: 0; right: -4px; bottom: 0; width: 9px; z-index: 2;
+  cursor: col-resize; touch-action: none;
+}
+
+.col-resizer::after {
+  content: ""; position: absolute; top: 25%; bottom: 25%; left: 4px; width: 1px; background: #CBD5E1;
+}
+
+th:hover > .col-resizer::after, .col-resizer:hover::after { top: 0; bottom: 0; width: 2px; left: 3px; background: var(--primary, #2563EB); }
+
+th:last-child > .col-resizer { right: 0; }
+
+body.is-col-resizing, body.is-col-resizing * { cursor: col-resize !important; user-select: none !important; }
+
+table.is-resized { table-layout: fixed; min-width: 0 !important; }
+
+table.is-resized th, table.is-resized td { overflow: hidden; text-overflow: ellipsis; }
+
+table.is-resized :is(.cell-product-name, .cell-link, .cell-product) { max-width: 100%; }

@@ -3,6 +3,7 @@ using System.Globalization;
 using Fin.Domain.Finance.Constants;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Finance.Options;
+using Fin.Infrastructure.Shared.ErrorCodes;
 using Fin.Infrastructure.Shared.Exceptions;
 using Fin.Infrastructure.Shared.Wrappers;
 using Fin.Model.Dto.Finance.Responses;
@@ -21,19 +22,19 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
         private const int MaxDays = 366;
 
         private readonly IFinanceUnitOfWork _unitOfWork;
-        private readonly IEtsyClient _etsyClient;
+        private readonly EtsyShopAccess _shops;
         private readonly IOptionsMonitor<EtsyOptions> _options;
 
         /// <summary>Nhận các phụ thuộc từ DI.</summary>
-        public GetEtsyOrdersHandler(IFinanceUnitOfWork unitOfWork, IEtsyClient etsyClient, IOptionsMonitor<EtsyOptions> options)
+        public GetEtsyOrdersHandler(IFinanceUnitOfWork unitOfWork, EtsyShopAccess shops, IOptionsMonitor<EtsyOptions> options)
         {
             _unitOfWork = unitOfWork;
-            _etsyClient = etsyClient;
+            _shops = shops;
             _options = options;
         }
 
         /// <summary>
-        /// Lấy đơn Etsy để xem trước khi nhập: tối đa 1 năm mỗi lần → đổi thành dữ liệu khoản thu (giữ đúng loại tiền) →
+        /// Lấy đơn Etsy của shop để xem trước khi nhập: tối đa 1 năm mỗi lần → đổi thành dữ liệu khoản thu (giữ đúng loại tiền) →
         /// đánh dấu đơn đã nhập → sắp mới nhất trước.
         /// </summary>
         public async Task<Response<List<EtsyOrderDto>>> Handle(GetEtsyOrdersQuery request, CancellationToken cancellationToken)
@@ -49,7 +50,11 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
                 throw new ApiException("Mỗi lần chỉ lấy tối đa 1 năm đơn hàng.");
             }
 
-            var receipts = await _etsyClient.GetPaidReceiptsAsync(from, to, cancellationToken);
+            if (await _shops.ClientAsync(request.ShopId, cancellationToken) is not { } client)
+            {
+                return Response<List<EtsyOrderDto>>.Fail(ErrorCodeEnum.SHP_ERR_001);
+            }
+            var receipts = await client.GetPaidReceiptsAsync(from, to, cancellationToken);
             var orders = receipts.Select(r => EtsyOrderMapper.Map(r, _options.CurrentValue.EuVatPercent)).ToList();
             var existing = await _unitOfWork.LedgerEntryRepository.GetExistingOrderCodesAsync(
                 SalesValues.ChannelEtsy, orders.Select(o => o.ReceiptId).ToList(), cancellationToken);

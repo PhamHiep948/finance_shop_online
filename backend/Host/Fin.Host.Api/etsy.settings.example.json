@@ -1,16 +1,14 @@
 {
   // ================== CẤU HÌNH ETSY ==================
-  // Lấy ở https://www.etsy.com/developers/your-apps  (mục "Keystring" và "Shared Secret").
-  // Điền đủ 2 ô ApiKey / SharedSecret rồi lưu file là app tự chuyển sang dữ liệu thật
-  // (không cần khởi động lại backend). Để trống thì không lấy được đơn Etsy.
+  // Key Etsy (Keystring, Shared Secret) của TỪNG SHOP nhập trên giao diện: nút bánh răng cạnh ô chọn shop
+  // ở thanh trên cùng → "Quản lý shop". App lưu key vào file etsy.shops.json (không đưa lên git).
+  // File này chỉ còn cấu hình chung cho mọi shop.
   "Etsy": {
-    // Keystring của app Etsy
+    // Cách cấu hình kiểu một shop cũ: nếu còn điền, lần chạy đầu app tự chuyển sang shop đầu tiên rồi không đọc nữa.
     "ApiKey": "",
-    // Shared Secret của app Etsy (giữ bí mật như mật khẩu)
     "SharedSecret": "",
-    // Mã số shop (dạng số). Để trống: app tự lấy từ tài khoản Etsy khi bấm "Kết nối Etsy"
     "ShopId": "",
-    // Phải khai báo y hệt ở mục "Callback URLs" của app Etsy
+    // Phải khai báo y hệt ở mục "Callback URLs" của app Etsy (của mọi shop)
     "RedirectUri": "http://localhost:5000/api/v1/etsy/callback",
     // Đơn bằng EUR quy đổi theo tỷ giá tự nhập của tháng (trang "Tỷ giá"); tháng chưa nhập tạm tính 1 EUR = 1 USD.
     // Số dưới đây chỉ là tỷ giá tham khảo dự phòng khi không lấy được tỷ giá ECB (mất mạng...).

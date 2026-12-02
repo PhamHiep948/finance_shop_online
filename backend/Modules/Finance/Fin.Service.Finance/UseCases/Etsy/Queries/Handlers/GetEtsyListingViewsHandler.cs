@@ -1,6 +1,6 @@
 // Handler xử lý: lượt xem / yêu thích của sản phẩm trong khoảng ngày. Ghi số của hôm nay trước, để khoảng kết thúc hôm nay luôn mới.
 using System.Globalization;
-using Fin.Infrastructure.Finance.Interfaces;
+using Fin.Infrastructure.Shared.ErrorCodes;
 using Fin.Infrastructure.Shared.Wrappers;
 using Fin.Model.Dto.Finance.Responses;
 using Fin.Service.Finance.Constants;
@@ -14,18 +14,18 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
     /// </summary>
     public sealed class GetEtsyListingViewsHandler : IRequestHandler<GetEtsyListingViewsQuery, Response<EtsyListingViewsResponse>>
     {
-        private readonly IEtsyClient _etsyClient;
+        private readonly EtsyShopAccess _shops;
         private readonly EtsyListingStats _stats;
 
         /// <summary>Nhận các phụ thuộc từ DI.</summary>
-        public GetEtsyListingViewsHandler(IEtsyClient etsyClient, EtsyListingStats stats)
+        public GetEtsyListingViewsHandler(EtsyShopAccess shops, EtsyListingStats stats)
         {
-            _etsyClient = etsyClient;
+            _shops = shops;
             _stats = stats;
         }
 
         /// <summary>
-        /// Lượt xem / yêu thích của sản phẩm trong khoảng ngày. Ghi số của hôm nay trước, để khoảng kết thúc hôm nay luôn mới.
+        /// Lượt xem / yêu thích của sản phẩm thuộc shop trong khoảng ngày. Ghi số của hôm nay trước, để khoảng kết thúc hôm nay luôn mới.
         /// </summary>
         public async Task<Response<EtsyListingViewsResponse>> Handle(GetEtsyListingViewsQuery request, CancellationToken cancellationToken)
         {
@@ -36,8 +36,12 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
                 (from, to) = (to, from);
             }
 
-            await _stats.RecordAsync(await _etsyClient.GetListingsAsync(cancellationToken), cancellationToken);
-            return Response<EtsyListingViewsResponse>.Ok(await _stats.GetPeriodAsync(from, to, cancellationToken));
+            if (await _shops.ClientAsync(request.ShopId, cancellationToken) is not { } client)
+            {
+                return Response<EtsyListingViewsResponse>.Fail(ErrorCodeEnum.SHP_ERR_001);
+            }
+            await _stats.RecordAsync(request.ShopId, await client.GetListingsAsync(cancellationToken), cancellationToken);
+            return Response<EtsyListingViewsResponse>.Ok(await _stats.GetPeriodAsync(request.ShopId, from, to, cancellationToken));
         }
     }
 }

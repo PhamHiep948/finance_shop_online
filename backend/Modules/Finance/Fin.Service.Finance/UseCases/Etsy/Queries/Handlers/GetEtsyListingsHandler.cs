@@ -1,5 +1,5 @@
 // Handler xử lý: lấy sản phẩm Etsy: ghi số lượt xem / yêu thích làm số của hôm nay (để sau tính được theo khoảng ngày), rồi trả danh
-using Fin.Infrastructure.Finance.Interfaces;
+using Fin.Infrastructure.Shared.ErrorCodes;
 using Fin.Infrastructure.Shared.Wrappers;
 using Fin.Model.Dto.Finance.Responses;
 using Fin.Service.Finance.Services;
@@ -12,24 +12,28 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
     /// </summary>
     public sealed class GetEtsyListingsHandler : IRequestHandler<GetEtsyListingsQuery, Response<List<EtsyListingDto>>>
     {
-        private readonly IEtsyClient _etsyClient;
+        private readonly EtsyShopAccess _shops;
         private readonly EtsyListingStats _stats;
 
         /// <summary>Nhận các phụ thuộc từ DI.</summary>
-        public GetEtsyListingsHandler(IEtsyClient etsyClient, EtsyListingStats stats)
+        public GetEtsyListingsHandler(EtsyShopAccess shops, EtsyListingStats stats)
         {
-            _etsyClient = etsyClient;
+            _shops = shops;
             _stats = stats;
         }
 
         /// <summary>
-        /// Lấy sản phẩm Etsy: ghi số lượt xem / yêu thích làm số của hôm nay (để sau tính được theo khoảng ngày), rồi trả danh
+        /// Lấy sản phẩm Etsy của shop: ghi số lượt xem / yêu thích làm số của hôm nay (để sau tính được theo khoảng ngày), rồi trả danh
         /// sách không trùng, nhiều lượt xem trước.
         /// </summary>
         public async Task<Response<List<EtsyListingDto>>> Handle(GetEtsyListingsQuery request, CancellationToken cancellationToken)
         {
-            var listings = await _etsyClient.GetListingsAsync(cancellationToken);
-            await _stats.RecordAsync(listings, cancellationToken);
+            if (await _shops.ClientAsync(request.ShopId, cancellationToken) is not { } client)
+            {
+                return Response<List<EtsyListingDto>>.Fail(ErrorCodeEnum.SHP_ERR_001);
+            }
+            var listings = await client.GetListingsAsync(cancellationToken);
+            await _stats.RecordAsync(request.ShopId, listings, cancellationToken);
             var result = listings
                 .DistinctBy(l => l.ListingId)
                 .Select(l => new EtsyListingDto

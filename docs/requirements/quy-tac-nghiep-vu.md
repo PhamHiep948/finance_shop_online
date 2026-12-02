@@ -18,7 +18,7 @@ Mỗi quy tắc ghi kèm nơi cài đặt trong code để tra cứu nhanh.
 |---|---|---|
 | BR-10 | Tỷ giá nhập theo **tháng**: 1 EUR = ? USD, từ 0,5 đến 3 | `SetMonthlyRateValidator` |
 | BR-11 | Tháng chưa nhập (chưa có thông báo) → **mặc định 1** khi hiển thị / cộng báo cáo. Đơn và phí quảng cáo Etsy lưu đúng loại tiền Etsy trả về, không quy đổi lúc nhập (tháng phí quảng cáo có nhiều loại tiền thì ghi số đã quy sang USD) | `EtsyOrderMapper`, `EtsyAdsCalculator`, `frontend/js/format.js` |
-| BR-12 | Hiển thị EUR: mỗi khoản quy đổi theo tỷ giá **tháng của chính khoản đó**, rồi mới cộng | `frontend` (`toDisplay`) |
+| BR-12 | Hiển thị EUR: mỗi khoản quy đổi theo tỷ giá **ngày / tháng của chính khoản đó**, rồi mới cộng — áp dụng như nhau cho trang Tổng quan, Khoản thu / chi, các chỉ số và biểu đồ trang Báo cáo, file Excel và PDF (không quy cả tổng theo tỷ giá hôm nay). Thuế đầu ra ở Báo cáo = tổng (sau thuế − trước thuế), giống ô "Thuế" ở trang Khoản thu. Lợi nhuận mỗi đơn = trước thuế đã quy đổi − tiền xưởng / ship trước thuế đã quy đổi (trừ trên hai số đang hiện, không tính bằng USD rồi mới đổi) | `frontend` (`toDisplay`, `rowMoney`, `profitIn`) |
 | BR-13 | Tỷ giá ECB chỉ để tham khảo trên trang Tỷ giá | `FrankfurterEcbRateProvider` |
 
 ## Khoản thu / chi
@@ -29,6 +29,12 @@ Mỗi quy tắc ghi kèm nơi cài đặt trong code để tra cứu nhanh.
 | BR-21 | Loại phải thuộc đúng nhóm (loại thu cho khoản thu, loại chi cho khoản chi) | `Create/UpdateLedgerEntryHandler` |
 | BR-22 | Khoản nhập từ **Etsy** chỉ xem / xóa, không sửa (ngoại trừ tiền xưởng / ship) | `UpdateLedgerEntryHandler` |
 | BR-23 | Sửa khoản không làm mất nguồn (`source`) và liên kết khoản thu (`linked_income_id`) | `LedgerEntryAssembler` không đụng 2 trường này |
+| BR-24 | **Trạng thái đơn** do người dùng tự tạo (tên + màu `#RRGGBB`), không lấy từ Etsy; chỉ khoản thu có trạng thái. Luôn có đúng một trạng thái **mặc định**: khoản thu thêm tay không chọn trạng thái và đơn Etsy nhập về nhận trạng thái này | `CreateLedgerEntryHandler`, `EtsyOrderImporter`, `Create/UpdateOrderStatusHandler` |
+| BR-25 | Đổi trạng thái đơn được cả với đơn Etsy và đơn thuộc kỳ đã khóa sổ (không ảnh hưởng số tiền); có ghi lịch sử | `SetIncomeStatusHandler` |
+| BR-26 | Không xóa được trạng thái mặc định; xóa trạng thái khác thì mọi đơn của nó (kể cả trong thùng rác) chuyển sang trạng thái mặc định | `DeleteOrderStatusHandler` |
+| BR-27 | Khoản thu / chi có thể gắn với một **shop** (để trống = không thuộc shop nào). Đơn và phí quảng cáo Etsy luôn thuộc shop đã đồng bộ và không đổi shop được; khoản thêm tay đổi / bỏ shop tự do. Khoản thu đổi shop thì tiền xưởng / ship gắn với nó (kể cả trong thùng rác) đổi theo | `Create/UpdateLedgerEntryHandler`, `SetIncomeCostHandler` |
+| BR-28 | Chọn shop ở thanh trên cùng ("Tất cả shop", một shop, hoặc "Không thuộc shop") thì Tổng quan, Báo cáo (kể cả file Excel / PDF), Khoản thu / chi chỉ tính khoản của lựa chọn đó. Tiền xưởng / ship của một đơn luôn tính theo đơn, không theo shop đang xem | `store.js` (`applyShopFilter`) |
+| BR-29 | Shop: tên không trùng, màu `#RRGGBB`. Chỉ xóa được shop không còn khoản nào (kể cả trong thùng rác); xóa shop thì xóa luôn key / token Etsy của shop | `Create/Update/DeleteShopHandler` |
 
 ## Tiền xưởng / tiền ship
 
@@ -57,9 +63,13 @@ Mỗi quy tắc ghi kèm nơi cài đặt trong code để tra cứu nhanh.
 | BR-51 | Đơn hoàn tiền **một phần** giữ nguyên số tiền, thêm ghi chú số tiền đã hoàn | `EtsyOrderMapper` |
 | BR-52 | Không nhập trùng: so mã đơn với mọi khoản thu kênh `ETSY_STORE`, **kể cả trong thùng rác** | `GetExistingOrderCodesAsync` |
 | BR-53 | Đơn Etsy được nhập cả vào kỳ đã khóa sổ (để bổ sung đơn tháng / quý trước) | `EtsyOrderImporter` |
+| BR-57 | Đơn Etsy nhập về (tay hoặc tự động) nhận trạng thái đơn **mặc định** người dùng đã chọn | `EtsyOrderImporter` |
+| BR-58 | **Nhiều shop**: mỗi shop có key app Etsy (Keystring, Shared Secret) và token đăng nhập riêng, lưu trong file `etsy.shops.json` trên máy (không ở database, không đưa lên git, không bao giờ trả key về trình duyệt). Đổi sang key khác hoặc đổi mã shop Etsy thì phải kết nối lại | `FileEtsyShopSecretStore`, `EtsyClients`, `UpdateShopHandler` |
+| BR-59 | Đơn, phí quảng cáo (mỗi shop mỗi tháng một khoản chi), lượt xem sản phẩm lấy về được gắn với shop đã lấy. Đồng bộ tự động chạy lần lượt qua mọi shop đã kết nối; shop lỗi không chặn shop khác, lỗi ghi kèm tên shop | `EtsyOrderImporter`, `EtsyAdsImporter`, `EtsyListingStats`, `EtsyAutoSyncRunner` |
+| BR-59a | Cấu hình kiểu một shop cũ (key trong `etsy.settings.json`, token trong `etsy.tokens.json`) tự chuyển sang shop đầu tiên khi API khởi động lần đầu; dữ liệu Etsy cũ chưa có shop được gán cho shop đầu tiên khi chạy migration | `EtsyLegacyShopMigrator`, `FinanceSeeder` |
 | BR-54 | Loại gán cho đơn Etsy: `Etsy:DefaultCategoryId`; không còn thì lấy loại thu đầu tiên | `EtsyOrderImporter.ResolveCategoryAsync` |
 | BR-55 | Mỗi lần lấy tối đa 1 năm đơn; đồng bộ tự động lấy 14 ngày gần nhất | `GetEtsyOrdersHandler`, `EtsyAutoSyncRunner` |
-| BR-56 | Đồng bộ tự động chỉ chạy khi đã bật **và** đã kết nối Etsy; lỗi ghi vào `lastError`, không làm dừng tác vụ nền | `EtsyAutoSyncRunner` |
+| BR-56 | Đồng bộ tự động chỉ chạy khi đã bật **và** có ít nhất một shop đã kết nối Etsy; lỗi ghi vào `lastError`, không làm dừng tác vụ nền | `EtsyAutoSyncRunner` |
 
 ## Khóa sổ, thùng rác, lịch sử
 

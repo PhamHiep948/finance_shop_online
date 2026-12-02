@@ -8,6 +8,8 @@ namespace Fin.Domain.Finance.Entities
     public sealed class EtsyListingDailyStat
     {
         public long ListingId { get; set; }
+        /// <summary>Shop có sản phẩm này; dòng ghi trước khi có nhiều shop được gán cho shop đầu tiên khi chạy migration.</summary>
+        public long? ShopId { get; set; }
         public DateOnly Date { get; set; }
         public int Views { get; set; }
         public int Favorites { get; set; }

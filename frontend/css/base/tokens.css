@@ -1,0 +1,91 @@
+/* Biến dùng chung: màu, bo góc, bóng, font, kích thước thanh bên; quy ước mốc màn hình dùng ở mọi file (xem chú thích bên dưới). */
+
+/*
+ * Mốc màn hình (viết theo kiểu desktop trước, chỉ dùng max-width với đúng các số này, không tự đặt số khác):
+ *   > 1200px          Màn hình lớn — bố cục đầy đủ, không cần @media.
+ *   max-width: 1200px Laptop nhỏ — lưới 4 cột còn 2–3 cột, thu gọn khoảng cách.
+ *   max-width: 900px  Máy tính bảng — lưới còn 1–2 cột, thanh công cụ xuống dòng, hộp thoại gần full màn hình.
+ *   max-width: 640px  Điện thoại — 1 cột, thanh bên ẩn, panel / hộp thoại full màn hình, bảng cuộn ngang trong khung.
+ *   max-width: 480px  Điện thoại nhỏ — thu nhỏ chữ / đệm những chỗ còn chật.
+ * Mỗi component để @media của mình ngay trong file của component đó, đặt sau luật mà nó ghi đè.
+ * Chống vỡ khung: phần tử con của flex / grid đặt min-width: 0; bảng nằm trong khung cuộn ngang (.table-wrap);
+ * chữ dài (tên sản phẩm, ghi chú) xuống dòng hoặc cắt "…", không đẩy rộng khung.
+ */
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Sacramento&display=swap");
+
+:root {
+  --primary: #6366F1;
+  --primary-hover: #4F46E5;
+  --primary-soft: #EEF2FF;
+  --sidebar: #1E1B4B;
+  --sidebar-hover: #312E81;
+  --sidebar-active: #6366F1;
+  --background: #F4F6FB;
+  --surface: #FFFFFF;
+  --border: #E6EAF0;
+  --border-input: #D0D5DD;
+  --text-primary: #212B36;
+  --text-secondary: #637381;
+  --success: #00AB55;
+  --success-soft: #E6F8EE;
+  --danger: #FF4842;
+  --danger-soft: #FFE9E8;
+  --warning: #FFAB00;
+  --warning-soft: #FFF4D6;
+  --info: #6366F1;
+  --info-soft: #EEF2FF;
+  --color-accent: #6366F1;
+  --color-accent-100: #EEF2FF;
+  --color-accent-200: #E0E7FF;
+  --color-accent-300: #C7D2FE;
+  --color-accent-700: #4F46E5;
+  --color-accent-800: #3730A3;
+  --color-accent-900: #312E81;
+  --color-positive: #008F48;
+  --color-positive-bg: #E6F8EE;
+  --color-critical: #D9363E;
+  --color-critical-bg: #FFE9E8;
+  --color-warning: #9A6700;
+  --color-warning-bg: #FFF4D6;
+  --color-neutral-200: #F4F6F8;
+  --color-neutral-400: #D0D5DD;
+  --color-neutral-700: #454F5B;
+  --color-neutral-800: #212B36;
+  --color-surface: #FFFFFF;
+  --navy: #1E1B4B;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --shadow: 0 1px 2px rgba(33, 43, 54, 0.06), 0 1px 3px rgba(33, 43, 54, 0.08);
+  --shadow-md: 0 4px 6px rgba(33, 43, 54, 0.08), 0 2px 4px rgba(33, 43, 54, 0.06);
+  --sidebar-w: 228px;
+  --sidebar-min: 64px;
+  --topbar-h: 0px;
+  --font: "Inter", "Segoe UI", sans-serif;
+  --display: "Plus Jakarta Sans", "Inter", sans-serif;
+  --brand-script: "Sacramento", "Segoe Script", cursive;
+  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", monospace;
+}
+
+:root {
+  --sb-w: 236px;
+  --sb-bg: #FFFFFF;
+  --sb-border: #F1F5F9;
+  --sb-text: #475467;
+  --sb-muted: #94A3B8;
+  --sb-active-bg: #EFF6FF;
+  --sb-active-txt: #2563EB;
+  --sb-active-dot: #2563EB;
+}
+
+@media (max-width: 640px) {
+  :root { --sb-w: 0px; }
+}
+
+:root {
+  --app-canvas: #F2F4F7;
+  --app-card: #FFFFFF;
+  --app-line: #E8ECF2;
+  --app-radius: 14px;
+  --app-shadow: 0 2px 8px rgba(16, 24, 40, 0.035);
+}

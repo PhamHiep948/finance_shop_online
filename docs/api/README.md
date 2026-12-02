@@ -47,20 +47,41 @@ Ngoại lệ không bọc `Response<T>`: `GET /attachments/{id}` (trả file), `
 | PUT | `/category-groups/{id}` | `UpdateCategoryGroupCommand` | body `{ name? , categoryIds? }` (gửi trường nào sửa trường đó) |
 | DELETE | `/category-groups/{id}` | `DeleteCategoryGroupCommand` | |
 
+### Trạng thái đơn (`/order-statuses`)
+
+| Method | Đường dẫn | Use case | Ghi chú |
+|---|---|---|---|
+| GET | `/order-statuses` | `GetOrderStatusesQuery` | `[{ id, name, color, isDefault, used }]` — `used` = số khoản thu đang ở trạng thái này |
+| POST | `/order-statuses` | `CreateOrderStatusCommand` | body `{ name, color?, isDefault? }`; `color` dạng `#RRGGBB` (trống = xám); trùng tên → `STS_ERR_002`; trạng thái đầu tiên luôn là mặc định |
+| PUT | `/order-statuses/{id}` | `UpdateOrderStatusCommand` | body `{ name?, color?, isDefault? }` (gửi trường nào sửa trường đó); `isDefault: true` bỏ cờ mặc định của trạng thái khác |
+| DELETE | `/order-statuses/{id}` | `DeleteOrderStatusCommand` | trạng thái mặc định → `STS_ERR_003`; đơn đang dùng chuyển sang trạng thái mặc định |
+
+### Shop (`/shops`)
+
+Key Etsy của shop lưu trong file `etsy.shops.json` trên máy chạy API, không bao giờ trả về.
+
+| Method | Đường dẫn | Use case | Ghi chú |
+|---|---|---|---|
+| GET | `/shops` | `GetShopsQuery` | `[{ id, name, color, used, configured, apiKeyHint, connected, etsyShopId, manualEtsyShopId }]` — `used` = số khoản chưa xóa; `apiKeyHint` = 4 ký tự cuối ApiKey; không gọi Etsy (kiểm tra key thật bằng `/etsy/status`) |
+| POST | `/shops` | `CreateShopCommand` | body `{ name, color?, apiKey?, sharedSecret?, etsyShopId? }`; trùng tên → `SHP_ERR_002` |
+| PUT | `/shops/{id}` | `UpdateShopCommand` | body như trên, trường null giữ nguyên; `apiKey` / `sharedSecret` để trống cũng giữ nguyên; đổi `apiKey` khác hoặc đổi `etsyShopId` thì bỏ token (phải kết nối lại) |
+| DELETE | `/shops/{id}` | `DeleteShopCommand` | còn khoản (kể cả thùng rác) → `SHP_ERR_003`; xóa luôn key / token |
+
 ### Khoản thu (`/incomes`) và khoản chi (`/expenses`)
 
 | Method | Đường dẫn | Use case | Ghi chú |
 |---|---|---|---|
 | GET | `/{incomes|expenses}?page&pageSize&search&dateFrom&dateTo` | `GetLedgerEntriesQuery` | `{ items, page, pageSize, totalItems, totalPages }`, `pageSize` ≤ 100 |
 | GET | `/{…}/{id}` | `GetLedgerEntryByIdQuery` | |
-| POST | `/{…}` | `CreateLedgerEntryCommand` | body: `date, description, categoryId, amount, taxPercent, orderCode, saleRegion, salesChannel, productQty, payee, originScope, paymentMethod, referenceCode, unitPrice, itemTotal, discountAmount, discountCode, subtotal, shippingAmount, taxAmount, note, invoiceId` |
+| POST | `/{…}` | `CreateLedgerEntryCommand` | body: `date, description, categoryId, statusId, shopId, amount, taxPercent, orderCode, saleRegion, salesChannel, productQty, payee, originScope, paymentMethod, referenceCode, unitPrice, itemTotal, discountAmount, discountCode, subtotal, shippingAmount, taxAmount, note, invoiceId` |
 | PUT | `/{…}/{id}` | `UpdateLedgerEntryCommand` | khoản Etsy → `LED_ERR_002` |
 | DELETE | `/{…}/{id}` | `DeleteLedgerEntryCommand` | chuyển vào thùng rác |
+| PUT | `/incomes/{id}/status` | `SetIncomeStatusCommand` | body `{ statusId }`; đổi được cả đơn Etsy và kỳ đã khóa sổ; trạng thái không có → `STS_ERR_001` |
 | PUT | `/incomes/{id}/cost` | `SetIncomeCostCommand` | body `{ amount, currencyCode, taxPercent, invoiceId, date }` (`currencyCode` USD / EUR = loại tiền đã gõ, trống = USD); `amount` = 0 → bỏ; trả khoản chi hoặc `null` |
 | GET | `/{…}/{id}/attachments` | `GetAttachmentsQuery` | `[{ id, entryId, originalName, contentType, size, createdAt }]` |
 | POST | `/{…}/{id}/attachments` | `UploadAttachmentsCommand` | `multipart/form-data`, trường `files`, tối đa 10 file × 10 MB |
 
-Mỗi khoản (`LedgerEntryResponse`) gồm: `id, kind, date, description, categoryId, amount, taxPercent, amountAfterTax, currencyCode, orderCode, saleRegion, salesChannel, productQty, payee, originScope, paymentMethod, source, linkedIncomeId, referenceCode, unitPrice, itemTotal, discountAmount, discountCode, subtotal, shippingAmount, taxAmount, note, invoiceId, attachmentCount, createdAt, updatedAt, deletedAt`. Số tiền lưu đúng loại tiền lúc nhập (`currencyCode` = `USD` hoặc `EUR`, không quy đổi); body thêm / sửa gửi kèm `currencyCode` (trống = USD, loại khác bị từ chối).
+Mỗi khoản (`LedgerEntryResponse`) gồm: `id, kind, date, description, categoryId, statusId, shopId, amount, taxPercent, amountAfterTax, currencyCode, orderCode, saleRegion, salesChannel, productQty, payee, originScope, paymentMethod, source, linkedIncomeId, referenceCode, unitPrice, itemTotal, discountAmount, discountCode, subtotal, shippingAmount, taxAmount, note, invoiceId, attachmentCount, createdAt, updatedAt, deletedAt`. Số tiền lưu đúng loại tiền lúc nhập (`currencyCode` = `USD` hoặc `EUR`, không quy đổi); body thêm / sửa gửi kèm `currencyCode` (trống = USD, loại khác bị từ chối).
 
 ### Chứng từ
 
@@ -100,23 +121,25 @@ Mỗi khoản (`LedgerEntryResponse`) gồm: `id, kind, date, description, categ
 
 ### Etsy
 
+Mọi đường dẫn (trừ `/etsy/refresh`, `/etsy/callback`, `/etsy/autosync…`) nhận `shopId` = id shop trong app (`?shopId=` hoặc trong body của `/etsy/import`); shop không có → `SHP_ERR_001`.
+
 | Method | Đường dẫn | Use case | Ghi chú |
 |---|---|---|---|
 | GET | `/etsy/status` | `GetEtsyStatusQuery` | `{ configured, keyError, connected, shopId, redirectUri, ready }` |
 | GET | `/etsy/connect` | `GetEtsyAuthorizeUrlQuery` | chuyển hướng sang trang cấp quyền của Etsy |
-| GET | `/etsy/callback` | `CompleteEtsyAuthorizationCommand` | Etsy gọi về; chuyển về `/#/incomes?etsy=connected` |
+| GET | `/etsy/callback` | `CompleteEtsyAuthorizationCommand` | Etsy gọi về; `state` mang id shop; chuyển về `/#/incomes?etsy=connected&shop={id}` |
 | POST | `/etsy/disconnect` | `DisconnectEtsyCommand` | |
 | GET | `/etsy/orders?from&to` | `GetEtsyOrdersQuery` | ngày `yyyy-MM-dd`, tối đa 1 năm; mỗi đơn có `imported` |
-| POST | `/etsy/import` | `ImportEtsyOrdersCommand` | body `{ orders }` → `{ imported, skipped }` |
+| POST | `/etsy/import` | `ImportEtsyOrdersCommand` | body `{ shopId, orders }` → `{ imported, skipped }`; đơn nhập vào thuộc shop `shopId` |
 | GET | `/etsy/listings` | `GetEtsyListingsQuery` | sản phẩm đang bán / hết hàng, xếp theo lượt xem; `views`, `favorites` là tổng từ lúc đăng. Backend nhớ 10 phút và ghi lại số này làm số của hôm nay (bảng `etsy_listing_daily`). Cần quyền `listings_r` |
 | GET | `/etsy/listings/views?from&to` | `GetEtsyListingViewsQuery` | ngày yyyy-MM-dd (≤ 1 năm) → `{ from, to, trackedSince, complete, views, favorites, listings: [{ listingId, views, favorites }] }`: lượt xem / yêu thích tăng thêm trong khoảng = số đã ghi ngày cuối − số đã ghi trước ngày đầu. `trackedSince` là ngày đầu tiên app ghi (null = chưa ghi); `complete = false` khi khoảng bắt đầu trước ngày đó. Số được ghi mỗi lần đọc sản phẩm và mỗi giờ cùng lượt cập nhật quảng cáo |
 | GET | `/etsy/sales?from&to` | `GetEtsySalesQuery` | ngày yyyy-MM-dd (≤ 1 năm) → `{ orders, items, revenue, listings: [{ listingId, sold, orders, revenue }] }`; `revenue` (USD, trước thuế) tính như Khoản thu |
 | POST | `/etsy/fees/sync?from&to` | `SyncEtsyAdsCommand` | ghi / cập nhật ngay khoản chi "Quảng cáo" của các tháng trong khoảng → `{ created, updated }`; khoản đã sửa tay, đã xóa hoặc thuộc kỳ khóa sổ thì để nguyên |
-| POST | `/etsy/refresh` | `RefreshEtsyDataCommand` | bỏ dữ liệu Etsy backend đang nhớ (nút "Làm mới") |
+| POST | `/etsy/refresh` | `RefreshEtsyDataCommand` | bỏ dữ liệu Etsy backend đang nhớ của mọi shop (nút "Làm mới") |
 | GET | `/etsy/fees?from&to` | `GetEtsyFeesQuery` | ngày yyyy-MM-dd (≤ 1 năm) → `{ rangeAds, rangeAdsUsd, currency, months: [{ month, etsyAds, offsiteAds, refunds, ads, currency, adsUsd, complete, imported, expenseId, expenseAmount, expenseCurrency, edited, deleted }], types: [{ ledgerType, description, count, amount, isAds }] }` lấy từ sổ Etsy Payments; `range*` chỉ tính đúng các ngày đã chọn, `months` là trọn các tháng có trong khoảng |
 | GET | `/etsy/autosync` | `GetEtsyAutoSyncQuery` | `{ enabled, intervalMinutes, lookbackDays, lastRunAt, lastImported, totalImported, lastError, running, ready, nextRunAt, intervals }` |
 | PUT | `/etsy/autosync` | `ConfigureEtsyAutoSyncCommand` | body `{ enabled, intervalMinutes }` (15, 30, 60, 360, 1440) |
-| POST | `/etsy/autosync/run` | `RunEtsyAutoSyncCommand` | chạy ngay; chưa kết nối → `ETS_ERR_001`. Mỗi lần chạy nhập đơn mới (`lastImported`). Riêng tiền quảng cáo: hễ Etsy đã kết nối, mỗi giờ (và ngay khi bật app) backend ghi / cập nhật khoản chi "Quảng cáo" của 12 tháng gần nhất (mã `ADS-yyyy-MM`, tháng đang chạy cũng ghi); khoản đã sửa tay hoặc đã xóa thì để nguyên (`adsLastRunAt`, `lastAdsImported`, `adsError`) |
+| POST | `/etsy/autosync/run` | `RunEtsyAutoSyncCommand` | chạy ngay cho mọi shop đã kết nối; chưa shop nào kết nối → `ETS_ERR_001`. Mỗi lần chạy nhập đơn mới (`lastImported`, tổng các shop; lỗi từng shop ghi vào `lastError` kèm tên shop). Riêng tiền quảng cáo: hễ Etsy đã kết nối, mỗi giờ (và ngay khi bật app) backend ghi / cập nhật khoản chi "Quảng cáo" của 12 tháng gần nhất (mã `ADS-yyyy-MM`, tháng đang chạy cũng ghi); khoản đã sửa tay hoặc đã xóa thì để nguyên (`adsLastRunAt`, `lastAdsImported`, `adsError`) |
 
 ## Mã lỗi (`ErrorCodeEnum`)
 

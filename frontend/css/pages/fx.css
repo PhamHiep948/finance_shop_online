@@ -1,0 +1,109 @@
+/* Trang Tỷ giá (#/fx): bảng theo tháng và lịch tỷ giá theo ngày. */
+
+.fx-row { margin-top: 12px; }
+
+.fx-bar { height: 9px; border-radius: 999px; overflow: hidden; display: flex; background: #E8EDF2; box-shadow: inset 0 0 0 1px rgba(33, 43, 54, .03); }
+
+.fx-usd { height: 100%; background: #38A169; width: 68%; border-radius: inherit; }
+
+.fx-eur { height: 100%; background: #5B9BD5; width: 32%; border-radius: inherit; }
+
+.fx-meta { display: flex; justify-content: space-between; font-size: 12px; margin-top: 8px; color: var(--text-secondary); }
+
+/* Card phân bổ ngoại tệ (Tổng quan + Báo cáo) */
+.fx-card .fx-row { margin-top: 14px; display: grid; gap: 6px; }
+
+.fx-card .fx-line { display: flex; justify-content: space-between; font-size: 12.5px; margin-top: 6px; }
+
+.fx-card .fx-line em { font-style: normal; font-weight: 500; color: var(--text-secondary); }
+
+.fx-card .fx-usd, .fx-card .fx-eur { transition: width .3s ease; }
+
+/* ---- Trang Tỷ giá */
+.fx-current { display: flex; align-items: center; gap: 16px; margin: 12px 0; padding: 14px 18px; }
+
+.fx-current-value { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; font-size: 20px; font-weight: 700; color: var(--text-primary); }
+
+.fx-range { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+
+.fx-table td { vertical-align: middle; }
+
+.fx-table td .badge { margin-left: 6px; }
+
+.fx-input { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+
+.fx-input input {
+  width: 110px; height: 30px; padding: 0 8px; border: 1px solid var(--border-input); border-radius: 6px; font: inherit;
+  background: var(--surface, #fff); color: var(--text-primary);
+}
+
+/* ---- Tỷ giá theo ngày (#/fx, chế độ lịch) */
+.fx-current { justify-content: space-between; flex-wrap: wrap; }
+
+.fx-current .rpt-seg-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+.fx-cal-card { padding: 0; }
+
+.fx-cal-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+
+.fx-cal-nav { display: flex; align-items: center; gap: 8px; }
+
+.fx-cal-nav h3 { margin: 0; min-width: 120px; text-align: center; font-size: 16px; }
+
+.fx-prev svg { transform: rotate(180deg); }
+
+.fx-cal-summary { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 10px 16px; font-size: 13px; color: var(--text-secondary); }
+
+.fx-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding: 4px 16px 8px; }
+
+.fx-cal-head { padding: 6px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--text-secondary); text-align: center; }
+
+.fx-cal-cell {
+  display: flex; flex-direction: column; gap: 6px; min-height: 104px; padding: 8px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+}
+
+.fx-cal-cell.is-blank { border-style: dashed; background: transparent; opacity: .4; }
+
+.fx-cal-cell.is-weekend { background: #FAFBFC; }
+
+.fx-cal-cell.is-own { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+
+.fx-cal-cell.is-today .fx-cal-day { background: var(--primary); color: #fff; }
+
+.fx-cal-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+
+.fx-cal-day { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 6px; font-weight: 700; font-size: 13px; }
+
+.fx-cal-src { font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
+
+.fx-cal-src.own { background: var(--primary-soft); color: var(--primary); }
+
+.fx-cal-src.month { background: var(--color-positive-bg); color: var(--color-positive); }
+
+.fx-cal-src.default { background: var(--color-neutral-200); color: var(--color-neutral-800); }
+
+.fx-cal-input { width: 100%; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--border-input, var(--border)); border-radius: 7px; font-size: 13px; background: var(--surface); color: var(--text-primary); }
+
+.fx-cal-input:focus { outline: none; border-color: var(--primary); }
+
+.fx-cal-foot { display: flex; justify-content: space-between; align-items: center; min-height: 20px; font-size: 11px; }
+
+.fx-cal-ecb { padding: 0; border: 0; background: none; color: var(--primary); font-size: 11px; cursor: pointer; }
+
+.fx-cal-ecb:hover { text-decoration: underline; }
+
+.fx-cal-foot .icon-ghost { width: 20px; height: 20px; }
+
+@media (max-width: 900px) {
+  .fx-cal { gap: 4px; padding: 4px 8px 8px; }
+  .fx-cal-cell { min-height: 84px; padding: 5px; }
+  .fx-cal-src, .fx-cal-foot { display: none; }
+  .fx-cal-input { height: 26px; padding: 0 4px; font-size: 12px; }
+}
+
+.fx-cal-input::placeholder { color: var(--text-secondary); opacity: .55; }
+
+.fx-cal-note { margin: 0; padding: 10px 16px 14px; font-size: 12px; line-height: 1.5; }
+
+.fx-cal-note svg { vertical-align: -2px; margin-right: 4px; }

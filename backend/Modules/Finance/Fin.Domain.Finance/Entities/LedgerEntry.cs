@@ -32,6 +32,10 @@ namespace Fin.Domain.Finance.Entities
         public string? PaymentMethod { get; set; }
         public string? Source { get; set; }
         public long? LinkedIncomeId { get; set; }
+        /// <summary>Trạng thái đơn (chỉ khoản thu); null với khoản chi.</summary>
+        public long? StatusId { get; set; }
+        /// <summary>Shop của khoản (đơn / phí quảng cáo Etsy luôn có shop; khoản thêm tay có thể không thuộc shop nào).</summary>
+        public long? ShopId { get; set; }
         /// <summary>
         /// Chi tiết JSON. Dòng cũ có thể để NULL ở cột details và EF không chạy bộ đổi kiểu với NULL, nên trả về
         /// chi tiết rỗng thay vì null.

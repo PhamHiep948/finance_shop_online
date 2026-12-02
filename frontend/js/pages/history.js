@@ -11,7 +11,7 @@ const AUDIT_ACTIONS = {
 };
 /** Tên tiếng Việt của các trường trong lịch sử. */
 const AUDIT_FIELDS = {
-  name: "Tên loại", date: "Ngày", description: "Nội dung", categoryId: "Loại", amount: "Số tiền trước thuế",
+  name: "Tên loại", date: "Ngày", description: "Nội dung", categoryId: "Loại", statusId: "Trạng thái", shopId: "Shop", amount: "Số tiền trước thuế",
   taxPercent: "% thuế", amountAfterTax: "Sau thuế", orderCode: "Mã đơn", saleRegion: "Khu vực bán",
   salesChannel: "Kênh bán", productQty: "Số lượng", payee: "Bên nhận", originScope: "Phạm vi",
   paymentMethod: "Phương thức", referenceCode: "Mã tham chiếu", unitPrice: "Đơn giá", itemTotal: "Giá bán",
@@ -31,6 +31,14 @@ function auditValue(field, v, ccy = "USD") {
   if (field === "categoryId") {
     const cat = [...INCOME_CATEGORIES, ...EXPENSE_CATEGORIES].find((c) => String(c.id) === String(v));
     return cat ? esc(cat.name) : `<span class="muted">#${esc(v)} (đã xóa)</span>`;
+  }
+  if (field === "statusId") {
+    const st = ORDER_STATUSES.find((x) => String(x.id) === String(v));
+    return st ? statusBadgeHtml({ t: st.name, color: st.color }) : `<span class="muted">#${esc(v)} (đã xóa)</span>`;
+  }
+  if (field === "shopId") {
+    const shop = shopById(v);
+    return shop ? shopBadgeHtml(shop.id, "", true) : `<span class="muted">#${esc(v)} (đã xóa)</span>`;
   }
   if (field === "saleRegion") return esc(saleRegionLabel(v));
   if (field === "originScope") return esc(originScopeLabel(v));

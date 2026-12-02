@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Fin.Service.Finance.Services
 {
     /// <summary>
-    /// Mỗi tháng có đúng một khoản chi loại "Quảng cáo" khớp với phí quảng cáo Etsy của tháng đó: tạo ngay khi có phí,
+    /// Mỗi shop, mỗi tháng có đúng một khoản chi loại "Quảng cáo" khớp với phí quảng cáo Etsy của shop trong tháng đó: tạo ngay khi có phí,
     /// rồi cập nhật khi Etsy tính thêm (tháng đang chạy) hoặc hoàn phí. Khoản người dùng đã sửa tay, đã xóa, hoặc thuộc
     /// kỳ đã khóa sổ thì để nguyên.
     /// </summary>
@@ -22,18 +22,18 @@ namespace Fin.Service.Finance.Services
         private const string FallbackCategory = "Chi khác";
 
         private readonly IFinanceUnitOfWork _unitOfWork;
-        private readonly IEtsyClient _etsyClient;
+        private readonly IEtsyClients _etsyClients;
         private readonly AuditTrail _auditTrail;
         private readonly IOptionsMonitor<EtsyOptions> _options;
         private readonly TimeProvider _timeProvider;
         private readonly PeriodLockPolicy _periodLock;
 
-        /// <summary>Nhận unit of work, Etsy client, lịch sử, cấu hình Etsy, đồng hồ và quy tắc khóa sổ.</summary>
-        public EtsyAdsImporter(IFinanceUnitOfWork unitOfWork, IEtsyClient etsyClient, AuditTrail auditTrail, IOptionsMonitor<EtsyOptions> options,
+        /// <summary>Nhận unit of work, Etsy client của các shop, lịch sử, cấu hình Etsy, đồng hồ và quy tắc khóa sổ.</summary>
+        public EtsyAdsImporter(IFinanceUnitOfWork unitOfWork, IEtsyClients etsyClients, AuditTrail auditTrail, IOptionsMonitor<EtsyOptions> options,
             TimeProvider timeProvider, PeriodLockPolicy periodLock)
         {
             _unitOfWork = unitOfWork;
-            _etsyClient = etsyClient;
+            _etsyClients = etsyClients;
             _auditTrail = auditTrail;
             _options = options;
             _timeProvider = timeProvider;
@@ -44,20 +44,20 @@ namespace Fin.Service.Finance.Services
         private DateOnly Today => DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
 
         /// <summary>
-        /// Phí quảng cáo cho trang Sản phẩm &amp; Quảng cáo. Months gồm mọi tháng mà from..to chạm tới (cả tháng); các số
+        /// Phí quảng cáo của shop `shopId` cho trang Sản phẩm &amp; Quảng cáo. Months gồm mọi tháng mà from..to chạm tới (cả tháng); các số
         /// Range* chỉ tính trong đúng các ngày from..to. Luồng: đọc sao kê cả các tháng → tính theo tháng và theo khoảng
         /// ngày → gắn trạng thái khoản chi đã có của từng tháng (đã ghi, số tiền, đã sửa tay, đã xóa).
         /// </summary>
-        public async Task<EtsyFeesResponse> GetAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+        public async Task<EtsyFeesResponse> GetAsync(long shopId, DateOnly from, DateOnly to, CancellationToken cancellationToken)
         {
             var extraTypes = _options.CurrentValue.AdLedgerTypes;
             var monthStart = new DateOnly(from.Year, from.Month, 1);
             var monthEnd = new DateOnly(to.Year, to.Month, 1).AddMonths(1).AddDays(-1);
-            var entries = await _etsyClient.GetLedgerEntriesAsync(monthStart, monthEnd, cancellationToken);
+            var entries = await _etsyClients.For(shopId).GetLedgerEntriesAsync(monthStart, monthEnd, cancellationToken);
             var rates = await FxRateBook.LoadAsync(_unitOfWork, cancellationToken);
             var months = EtsyAdsCalculator.Months(entries, monthStart, monthEnd, Today, rates, extraTypes);
             var range = EtsyAdsCalculator.Range(entries, from, to, rates, extraTypes);
-            var expenses = await ExpensesAsync(months, cancellationToken);
+            var expenses = await ExpensesAsync(shopId, months, cancellationToken);
             foreach (var month in months)
             {
                 if (expenses.TryGetValue(EtsyAdsCalculator.OrderCode(month.Month), out var expense))
@@ -84,17 +84,17 @@ namespace Fin.Service.Finance.Services
         }
 
         /// <summary>
-        /// Cập nhật khoản chi quảng cáo của các tháng fromMonth..toMonth theo Etsy:
+        /// Cập nhật khoản chi quảng cáo của shop `shopId` trong các tháng fromMonth..toMonth theo Etsy:
         /// tháng có phí mà chưa có khoản chi thì thêm; khoản đã có thì cập nhật số tiền và loại tiền theo Etsy.
         /// Bỏ qua khoản đã xóa, khoản người dùng đã sửa tay, và khoản thuộc kỳ đã khóa sổ.
         /// Khoản đã đúng số mà chưa ghi nhớ số Etsy thì chỉ ghi nhớ lại (không tính là thay đổi).
         /// Giống đơn Etsy, đây là dữ liệu gốc nên được ghi cả vào kỳ đã khóa (khi thêm mới). Thêm / sửa và ghi lịch sử
         /// trong một transaction.
         /// </summary>
-        public async Task<EtsyAdsSyncResponse> SyncAsync(DateOnly fromMonth, DateOnly toMonth, string auditNote, CancellationToken cancellationToken)
+        public async Task<EtsyAdsSyncResponse> SyncAsync(long shopId, DateOnly fromMonth, DateOnly toMonth, string auditNote, CancellationToken cancellationToken)
         {
-            var fees = await GetAsync(fromMonth, toMonth.AddMonths(1).AddDays(-1), cancellationToken);
-            var expenses = await ExpensesAsync(fees.Months, cancellationToken);
+            var fees = await GetAsync(shopId, fromMonth, toMonth.AddMonths(1).AddDays(-1), cancellationToken);
+            var expenses = await ExpensesAsync(shopId, fees.Months, cancellationToken);
             var fresh = new List<EtsyAdsMonthDto>();
             var changed = new List<(LedgerEntry Entry, LedgerEntryResponse? Before)>();
             foreach (var month in fees.Months)
@@ -140,7 +140,7 @@ namespace Fin.Service.Finance.Services
 
             await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
-                var created = fresh.Select(m => ToEntry(m, categoryId)).ToList();
+                var created = fresh.Select(m => ToEntry(m, shopId, categoryId)).ToList();
                 created.ForEach(_unitOfWork.LedgerEntryRepository.Add);
                 await _unitOfWork.CommitAsync(cancellationToken);
                 foreach (var entry in created)
@@ -160,14 +160,15 @@ namespace Fin.Service.Finance.Services
         }
 
         /// <summary>
-        /// Khoản chi quảng cáo Etsy của các tháng này theo mã ADS-yyyy-MM, kể cả khoản đã xóa. Một tháng lẽ ra chỉ có một
-        /// khoản; nếu có hai thì ưu tiên khoản đang dùng.
+        /// Khoản chi quảng cáo Etsy của shop trong các tháng này theo mã ADS-yyyy-MM, kể cả khoản đã xóa. Mỗi shop dùng
+        /// cùng dạng mã nên lọc theo shop. Một tháng lẽ ra chỉ có một khoản; nếu có hai thì ưu tiên khoản đang dùng.
         /// </summary>
-        private async Task<Dictionary<string, LedgerEntry>> ExpensesAsync(IEnumerable<EtsyAdsMonthDto> months, CancellationToken cancellationToken)
+        private async Task<Dictionary<string, LedgerEntry>> ExpensesAsync(long shopId, IEnumerable<EtsyAdsMonthDto> months, CancellationToken cancellationToken)
         {
             var entries = await _unitOfWork.LedgerEntryRepository.GetByOrderCodesAsync(
                 LedgerKinds.Expense, SalesValues.ChannelEtsy, months.Select(m => EtsyAdsCalculator.OrderCode(m.Month)).ToList(), cancellationToken);
             return entries
+                .Where(e => e.ShopId == shopId)
                 .GroupBy(e => e.OrderCode!)
                 .ToDictionary(g => g.Key, g => g.OrderBy(e => e.IsDeleted).ThenBy(e => e.Id).First());
         }
@@ -223,9 +224,10 @@ namespace Fin.Service.Finance.Services
         }
 
         /// <summary>
-        /// Tạo khoản chi quảng cáo của một tháng: ngày cuối tháng, loại "Quảng cáo", ghi đúng số và loại tiền sẽ lưu.
+        /// Tạo khoản chi quảng cáo của một tháng cho shop `shopId`: ngày cuối tháng, loại "Quảng cáo", ghi đúng số và loại
+        /// tiền sẽ lưu.
         /// </summary>
-        private LedgerEntry ToEntry(EtsyAdsMonthDto month, long? categoryId)
+        private LedgerEntry ToEntry(EtsyAdsMonthDto month, long shopId, long? categoryId)
         {
             var label = $"{month.Month[5..]}/{month.Month[..4]}";
             var code = EtsyAdsCalculator.OrderCode(month.Month);
@@ -239,6 +241,7 @@ namespace Fin.Service.Finance.Services
                 SalesChannel = SalesValues.ChannelEtsy,
                 Payee = "Etsy",
                 Source = EntrySources.Etsy,
+                ShopId = shopId,
                 CurrencyCode = month.StoredCurrency,
                 Details = new LedgerDetails { ReferenceCode = code, Note = Note(month), EtsyAmount = month.StoredAmount, EtsyCurrency = month.StoredCurrency },
             };

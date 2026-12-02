@@ -13,8 +13,11 @@ namespace Fin.Tests.Unit.Support
     /// </summary>
     public sealed class InMemoryFinanceUnitOfWork : IFinanceUnitOfWork,
         ILedgerEntryRepository, ICategoryRepository, IFxMonthlyRateRepository, IFxDailyRateRepository, IAuditLogRepository,
-        IEtsyListingStatRepository
+        IEtsyListingStatRepository, IOrderStatusRepository, IShopRepository
     {
+        /// <summary>Id của shop có sẵn trong mọi unit of work giả (đơn / phí quảng cáo Etsy trong test thuộc shop này).</summary>
+        public const long DefaultShopId = 900;
+
         private readonly List<LedgerEntry> _pendingEntries = [];
         private readonly List<FxMonthlyRate> _pendingMonthly = [];
         private readonly List<FxMonthlyRate> _removedMonthly = [];
@@ -29,6 +32,8 @@ namespace Fin.Tests.Unit.Support
         public List<FxDailyRate> DailyRates { get; } = [];
         public List<AuditLog> AuditLogs { get; } = [];
         public List<EtsyListingDailyStat> ListingStats { get; } = [];
+        public List<OrderStatus> Statuses { get; } = [];
+        public List<Shop> Shops { get; } = [new Shop { Id = DefaultShopId, Name = "Shop test" }];
         public int Commits { get; private set; }
 
         /// <summary>Các repository đều là chính đối tượng này.</summary>
@@ -38,6 +43,8 @@ namespace Fin.Tests.Unit.Support
         public IFxDailyRateRepository FxDailyRateRepository => this;
         public IAuditLogRepository AuditLogRepository => this;
         public IEtsyListingStatRepository EtsyListingStatRepository => this;
+        public IOrderStatusRepository OrderStatusRepository => this;
+        public IShopRepository ShopRepository => this;
         public IAttachmentRepository AttachmentRepository => throw new NotSupportedException();
         public ICategoryGroupRepository CategoryGroupRepository => throw new NotSupportedException();
         public ITranslationRepository TranslationRepository => throw new NotSupportedException();
@@ -47,6 +54,21 @@ namespace Fin.Tests.Unit.Support
         {
             Categories.Add(new Category { Id = _nextId++, Kind = kind, Name = name });
             return this;
+        }
+
+        /// <summary>Thêm sẵn một trạng thái đơn.</summary>
+        public InMemoryFinanceUnitOfWork WithStatus(string name, bool isDefault = false)
+        {
+            Statuses.Add(new OrderStatus { Id = _nextId++, Name = name, IsDefault = isDefault });
+            return this;
+        }
+
+        /// <summary>Thêm sẵn một shop; trả về id của shop.</summary>
+        public long WithShop(string name)
+        {
+            var shop = new Shop { Id = _nextId++, Name = name };
+            Shops.Add(shop);
+            return shop.Id;
         }
 
         /// <summary>Thêm sẵn tỷ giá của một tháng.</summary>
@@ -63,10 +85,10 @@ namespace Fin.Tests.Unit.Support
             return this;
         }
 
-        /// <summary>Thêm sẵn số lượt xem / yêu thích của một sản phẩm trong một ngày.</summary>
-        public InMemoryFinanceUnitOfWork WithListingStat(long listingId, DateOnly date, int views, int favorites = 0)
+        /// <summary>Thêm sẵn số lượt xem / yêu thích của một sản phẩm trong một ngày (mặc định thuộc shop có sẵn).</summary>
+        public InMemoryFinanceUnitOfWork WithListingStat(long listingId, DateOnly date, int views, int favorites = 0, long shopId = DefaultShopId)
         {
-            ListingStats.Add(new EtsyListingDailyStat { ListingId = listingId, Date = date, Views = views, Favorites = favorites });
+            ListingStats.Add(new EtsyListingDailyStat { ListingId = listingId, ShopId = shopId, Date = date, Views = views, Favorites = favorites });
             return this;
         }
 
@@ -192,13 +214,13 @@ namespace Fin.Tests.Unit.Support
 
         // ---- Etsy listing counts per day
         /// <summary>Ngày đầu tiên có số lượt xem.</summary>
-        Task<DateOnly?> IEtsyListingStatRepository.GetFirstDateAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(ListingStats.Count == 0 ? (DateOnly?)null : ListingStats.Min(x => x.Date));
+        Task<DateOnly?> IEtsyListingStatRepository.GetFirstDateAsync(long shopId, CancellationToken cancellationToken) =>
+            Task.FromResult(ListingStats.Where(x => x.ShopId == shopId).Select(x => (DateOnly?)x.Date).Min());
 
-        /// <summary>Với mỗi sản phẩm, dòng gần nhất có ngày ≤ `onOrBefore`.</summary>
-        Task<List<EtsyListingDailyStat>> IEtsyListingStatRepository.GetLatestAsync(DateOnly onOrBefore, CancellationToken cancellationToken) =>
+        /// <summary>Với mỗi sản phẩm của shop, dòng gần nhất có ngày ≤ `onOrBefore`.</summary>
+        Task<List<EtsyListingDailyStat>> IEtsyListingStatRepository.GetLatestAsync(long shopId, DateOnly onOrBefore, CancellationToken cancellationToken) =>
             Task.FromResult(ListingStats
-                .Where(x => x.Date <= onOrBefore)
+                .Where(x => x.ShopId == shopId && x.Date <= onOrBefore)
                 .GroupBy(x => x.ListingId)
                 .Select(g => g.MaxBy(x => x.Date)!)
                 .ToList());
@@ -209,6 +231,61 @@ namespace Fin.Tests.Unit.Support
 
         /// <summary>Chờ thêm dòng lượt xem khi lưu.</summary>
         void IEtsyListingStatRepository.Add(EtsyListingDailyStat stat) => _pendingListingStats.Add(stat);
+
+        // ---- Order statuses
+        Task<List<OrderStatusResponse>> IOrderStatusRepository.GetListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        /// <summary>Mọi trạng thái.</summary>
+        Task<List<OrderStatus>> IOrderStatusRepository.GetAllAsync(CancellationToken cancellationToken) => Task.FromResult(Statuses.ToList());
+        /// <summary>Một trạng thái theo id.</summary>
+        Task<OrderStatus?> IOrderStatusRepository.GetByIdAsync(long id, CancellationToken cancellationToken) =>
+            Task.FromResult(Statuses.FirstOrDefault(x => x.Id == id));
+        /// <summary>Có trạng thái id này không.</summary>
+        Task<bool> IOrderStatusRepository.ExistsAsync(long id, CancellationToken cancellationToken) => Task.FromResult(Statuses.Any(x => x.Id == id));
+        /// <summary>Có trạng thái khác trùng tên không.</summary>
+        Task<bool> IOrderStatusRepository.NameExistsAsync(string name, long? excludeId, CancellationToken cancellationToken) =>
+            Task.FromResult(Statuses.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase) && x.Id != excludeId));
+        /// <summary>Id trạng thái mặc định (không có cờ thì trạng thái đầu tiên).</summary>
+        Task<long?> IOrderStatusRepository.GetDefaultIdAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Statuses.OrderByDescending(x => x.IsDefault).ThenBy(x => x.Id).Select(x => (long?)x.Id).FirstOrDefault());
+        /// <summary>Chuyển các khoản từ trạng thái này sang trạng thái khác ngay.</summary>
+        Task<int> IOrderStatusRepository.MoveEntriesAsync(long fromId, long toId, CancellationToken cancellationToken)
+        {
+            var moved = Entries.Where(x => x.StatusId == fromId).ToList();
+            moved.ForEach(x => x.StatusId = toId);
+            return Task.FromResult(moved.Count);
+        }
+        /// <summary>Thêm trạng thái ngay (cấp id luôn).</summary>
+        void IOrderStatusRepository.Add(OrderStatus status)
+        {
+            status.Id = _nextId++;
+            Statuses.Add(status);
+        }
+        /// <summary>Xóa trạng thái ngay.</summary>
+        void IOrderStatusRepository.Remove(OrderStatus status) => Statuses.Remove(status);
+
+        // ---- Shops
+        /// <summary>Mọi shop theo id.</summary>
+        Task<List<Shop>> IShopRepository.GetAllAsync(CancellationToken cancellationToken) => Task.FromResult(Shops.OrderBy(x => x.Id).ToList());
+        /// <summary>Số khoản chưa xóa theo shop.</summary>
+        Task<Dictionary<long, long>> IShopRepository.CountEntriesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Entries.Where(x => !x.IsDeleted && x.ShopId != null).GroupBy(x => x.ShopId!.Value).ToDictionary(g => g.Key, g => g.LongCount()));
+        /// <summary>Shop có khoản nào không (kể cả đã xóa).</summary>
+        Task<bool> IShopRepository.HasEntriesAsync(long shopId, CancellationToken cancellationToken) => Task.FromResult(Entries.Any(x => x.ShopId == shopId));
+        /// <summary>Một shop theo id.</summary>
+        Task<Shop?> IShopRepository.GetByIdAsync(long id, CancellationToken cancellationToken) => Task.FromResult(Shops.FirstOrDefault(x => x.Id == id));
+        /// <summary>Có shop id này không.</summary>
+        Task<bool> IShopRepository.ExistsAsync(long id, CancellationToken cancellationToken) => Task.FromResult(Shops.Any(x => x.Id == id));
+        /// <summary>Có shop khác trùng tên không.</summary>
+        Task<bool> IShopRepository.NameExistsAsync(string name, long? excludeId, CancellationToken cancellationToken) =>
+            Task.FromResult(Shops.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase) && x.Id != excludeId));
+        /// <summary>Thêm shop ngay (cấp id luôn).</summary>
+        void IShopRepository.Add(Shop shop)
+        {
+            shop.Id = _nextId++;
+            Shops.Add(shop);
+        }
+        /// <summary>Xóa shop ngay.</summary>
+        void IShopRepository.Remove(Shop shop) => Shops.Remove(shop);
 
         // ---- Audit log
         /// <summary>Thêm dòng lịch sử ngay.</summary>

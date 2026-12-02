@@ -27,8 +27,10 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
         /// <summary>
         /// Lưu thay đổi của khoản. Khoản thu được để trống nhóm sản phẩm, khoản chi thì phải có loại chi. Không sửa được
         /// khoản thuộc kỳ đã khóa sổ, cũng không được chuyển khoản vào kỳ đã khóa.
-        /// Đơn Etsy là dữ liệu gốc: chỉ sửa được nhóm sản phẩm (Etsy không có), số tiền và loại tiền; tên, ngày, mã đơn…
-        /// giữ đúng như Etsy.
+        /// Đơn Etsy là dữ liệu gốc: chỉ sửa được nhóm sản phẩm (Etsy không có), trạng thái đơn, số tiền và loại tiền; tên,
+        /// ngày, mã đơn, shop… giữ đúng như Etsy. Trạng thái đơn để trống thì giữ nguyên. Khoản không đến từ Etsy thì
+        /// shop lấy theo form (để trống = không thuộc shop nào); khoản thu đổi shop thì tiền xưởng / ship gắn với nó (kể cả
+        /// trong thùng rác) đổi theo, để chi phí vẫn nằm cùng shop với đơn.
         /// Phí quảng cáo Etsy sửa được như khoản chi tay nhưng giữ mã tháng, kênh bán và số Etsy đã ghi nhớ, để tháng đó
         /// vẫn được coi là đã nhập và không bị nhập lại. Nguồn và liên kết với khoản thu không nằm trong form nên giữ nguyên.
         /// </summary>
@@ -52,7 +54,18 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
                 return Response<LedgerEntryResponse>.Fail(ErrorCodeEnum.COM_ERR_001, locked);
             }
 
+            var newStatusId = request.Kind == LedgerKinds.Income ? payload.StatusId : null;
+            if (newStatusId is { } statusId && !await _unitOfWork.OrderStatusRepository.ExistsAsync(statusId, cancellationToken))
+            {
+                return Response<LedgerEntryResponse>.Fail(ErrorCodeEnum.STS_ERR_001);
+            }
+            if (!entry.IsFromEtsy && payload.ShopId is { } shopId && !await _unitOfWork.ShopRepository.ExistsAsync(shopId, cancellationToken))
+            {
+                return Response<LedgerEntryResponse>.Fail(ErrorCodeEnum.SHP_ERR_001);
+            }
+
             var before = (await _unitOfWork.LedgerEntryRepository.GetResponseAsync(request.Kind, entry.Id, cancellationToken))!;
+            entry.StatusId = newStatusId ?? entry.StatusId;
             if (entry.IsEtsyAds)
             {
                 var (orderCode, salesChannel, etsyAmount, etsyCurrency) = (entry.OrderCode, entry.SalesChannel, entry.Details.EtsyAmount, entry.Details.EtsyCurrency);
@@ -68,6 +81,16 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
             else
             {
                 LedgerEntryAssembler.Apply(entry, payload);
+                if (entry.ShopId != payload.ShopId && entry.Kind == LedgerKinds.Income)
+                {
+                    var costs = (await _unitOfWork.LedgerEntryRepository.GetLinkedExpensesAsync(entry.Id, false, cancellationToken))
+                        .Concat(await _unitOfWork.LedgerEntryRepository.GetLinkedExpensesAsync(entry.Id, true, cancellationToken));
+                    foreach (var cost in costs)
+                    {
+                        cost.ShopId = payload.ShopId;
+                    }
+                }
+                entry.ShopId = payload.ShopId;
             }
 
             var after = await _unitOfWork.ExecuteInTransactionAsync(async () =>

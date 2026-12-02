@@ -82,9 +82,11 @@ const ReportsPage = {
    * Ô tổng liên quan cả thu lẫn chi (lợi nhuận ròng, số giao dịch): bấm vào ô mở 1 tab mới tới trang Thu & chi — trong
    * đó có 2 tab con Khoản thu / Khoản chi cùng bộ lọc đang xem (trình duyệt chỉ cho mở 1 tab mỗi lần bấm nên không mở
    * 2 tab riêng). Trong ô có thêm 2 nút mở riêng từng trang. Bộ lọc đang bỏ hẳn một phía thì ô mở thẳng phía còn lại.
+   * `help`: các dòng cách tính cho nút "?".
    */
-  drillBothHtml(label, value) {
+  drillBothHtml(label, value, help) {
     const inner = `
+      ${helpTipHtml(label, help)}
       <div class="rpt-kpi-label">${esc(label)}</div>
       <div class="rpt-kpi-value num">${esc(value)}</div>`;
     const links = [["INCOME", "Khoản thu"], ["EXPENSE", "Khoản chi"]]
@@ -479,8 +481,8 @@ const ReportsPage = {
     this.report = report;
     this.cur = { from, to, spanFrom, spanTo };
     const { tin, tex, profit, averageIncome, incomeTax, monthly } = this.report;
-    const incCats = groupByCat(inc, INCOME_CATEGORIES);
-    const expCats = groupByCat(exp, EXPENSE_CATEGORIES).sort((a, b) => b.amount - a.amount);
+    const incCats = groupCategories(inc, INCOME_CATEGORIES, ccy);
+    const expCats = groupCategories(exp, EXPENSE_CATEGORIES, ccy);
 
     // ---- Thanh bộ lọc: chọn nhanh kỳ + khoảng ngày; bộ lọc chi tiết (ẩn/hiện); các bộ lọc đang áp dụng dạng thẻ.
     const seg = (key, items) => `
@@ -529,13 +531,38 @@ const ReportsPage = {
 
     // ---- Nội dung
     const mainKind = s.kind === "ALL" ? "BOTH" : s.kind;
+    const f = (v) => fmtCcy(v, ccy);
+    const fxNote = ccy === "EUR"
+      ? "Khoản lưu bằng USD được quy sang EUR theo tỷ giá ngày / tháng của chính khoản đó rồi mới cộng; khoản lưu bằng EUR giữ nguyên số."
+      : "Khoản lưu bằng EUR được quy sang USD theo tỷ giá ngày / tháng của chính khoản đó rồi mới cộng; khoản lưu bằng USD giữ nguyên số.";
+    const filterNote = "Theo khoảng ngày và bộ lọc đang chọn ở trên.";
     const kpis = [
-      [`Tổng doanh thu (${ccy})`, money(tin, ccy), "INCOME"],
-      [`Lợi nhuận ròng (${ccy})`, money(profit, ccy), mainKind],
-      [`Chi phí vận hành (${ccy})`, money(tex, ccy), "EXPENSE"],
-      ["Số giao dịch", String(inc.length + exp.length), mainKind],
-      [`Doanh thu TB / khoản thu (${ccy})`, money(averageIncome, ccy), "INCOME"],
-      [`Thuế đầu ra ước tính (${ccy})`, money(incomeTax, ccy), "INCOME"],
+      [`Tổng doanh thu (${ccy})`, f(tin), "INCOME", [
+        `Cộng số tiền trước thuế của ${inc.length} khoản thu = ${f(tin)}.`, fxNote, filterNote,
+        "Bằng Tổng doanh thu (trước thuế) ở trang Khoản thu khi cùng bộ lọc.",
+      ]],
+      [`Lợi nhuận ròng (${ccy})`, f(profit), mainKind, [
+        "Tổng doanh thu − Chi phí vận hành.",
+        `= ${f(tin)} − ${f(tex)} = ${f(profit)}.`,
+        "Trừ mọi khoản chi trong kỳ (tiền xưởng / ship, quảng cáo, phí Etsy, nguyên liệu…), nên khác Lợi nhuận ở trang Khoản thu (chỉ trừ tiền xưởng / ship của từng đơn).",
+      ]],
+      [`Chi phí vận hành (${ccy})`, f(tex), "EXPENSE", [
+        `Cộng số tiền trước thuế của ${exp.length} khoản chi = ${f(tex)}.`, fxNote, filterNote,
+        "Bằng Tổng chi phí (trước thuế) ở trang Khoản chi khi cùng bộ lọc.",
+      ]],
+      ["Số giao dịch", String(inc.length + exp.length), mainKind, [
+        "Số khoản thu + số khoản chi.",
+        `= ${inc.length} + ${exp.length} = ${inc.length + exp.length}.`, filterNote,
+      ]],
+      [`Doanh thu TB / khoản thu (${ccy})`, f(averageIncome), "INCOME", [
+        "Tổng doanh thu ÷ số khoản thu.",
+        `= ${f(tin)} ÷ ${inc.length} = ${f(averageIncome)}.`,
+      ]],
+      [`Thuế đầu ra ước tính (${ccy})`, f(incomeTax), "INCOME", [
+        "Cộng (sau thuế − trước thuế) của từng khoản thu.",
+        `= ${f(round2(tin + incomeTax))} − ${f(tin)} = ${f(incomeTax)}.`,
+        "Bằng phần Thuế ở ô Tổng sau thuế của trang Khoản thu khi cùng bộ lọc.", fxNote,
+      ]],
     ];
     const listName = (kind) => (kind === "INCOME" ? "khoản thu" : "khoản chi");
     const catHref = (kind, name) => {
@@ -546,7 +573,8 @@ const ReportsPage = {
     const topRows = inc.filter((x) => x.orderCode || x.productQty).sort((a, b) => Number(b.amount) - Number(a.amount)).slice(0, 5);
     const content = `
       <div class="kpis rpt-kpis">
-        ${kpis.map(([label, value, kind]) => kind === "BOTH" ? this.drillBothHtml(label, value) : this.drillTag(this.drillHref(kind), "card rpt-kpi", `
+        ${kpis.map(([label, value, kind, help]) => kind === "BOTH" ? this.drillBothHtml(label, value, help) : this.drillTag(this.drillHref(kind), "card rpt-kpi", `
+            ${helpTipHtml(label, help)}
             <div class="rpt-kpi-label">${esc(label)}</div>
             <div class="rpt-kpi-value num">${esc(value)}</div>`, `Mở danh sách ${listName(kind)} theo bộ lọc này ở tab mới`)).join("")}
       </div>
@@ -565,7 +593,7 @@ const ReportsPage = {
             <div class="chart-donut"><canvas id="rpt-pie"></canvas></div>
             <div class="donut-legend-side">
               ${incCats.map((d, i) => this.drillTag(catHref("INCOME", d.name), "rpt-legend-row", `
-                <span><i class="swatch" style="background: ${colors[i % colors.length]}"></i><span translate="no">${esc(d.name)}</span></span><b>${tin ? Math.round((d.amount / tin) * 100) : 0}% · ${esc(money(d.amount, ccy))}</b>`, "Mở các khoản thu của nhóm này ở tab mới")).join("")}
+                <span><i class="swatch" style="background: ${colors[i % colors.length]}"></i><span translate="no">${esc(d.name)}</span></span><b>${tin ? Math.round((d.amount / tin) * 100) : 0}% · ${esc(fmtCcy(d.amount, ccy))}</b>`, "Mở các khoản thu của nhóm này ở tab mới")).join("")}
             </div>
           </div>
         </article>
@@ -579,7 +607,7 @@ const ReportsPage = {
             <table class="rpt-table">
               <thead><tr><th>Tên sản phẩm</th><th class="amount">SL</th><th class="amount">Doanh thu</th><th>Mã đơn</th></tr></thead>
               <tbody>
-                ${topRows.map((p) => `<tr><td><a class="rpt-row-link" href="#/incomes?view=${p.id}" target="_blank" rel="noopener" title="Mở khoản thu này ở tab mới" translate="no">${esc(p.description)}</a></td><td class="amount muted">${esc(p.productQty || "—")}</td><td class="amount">${esc(money(p.amount, ccy))}</td><td class="amount muted" translate="no">${esc(p.orderCode || "—")}</td></tr>`).join("")}
+                ${topRows.map((p) => `<tr><td><a class="rpt-row-link" href="#/incomes?view=${p.id}" target="_blank" rel="noopener" title="Mở khoản thu này ở tab mới" translate="no">${esc(p.description)}</a></td><td class="amount muted">${esc(p.productQty || "—")}</td><td class="amount">${esc(money(p.amount, ccy, p.incomeDate))}</td><td class="amount muted" translate="no">${esc(p.orderCode || "—")}</td></tr>`).join("")}
               </tbody>
             </table>
           </div>
@@ -593,7 +621,7 @@ const ReportsPage = {
                 <div class="chart-donut"><canvas id="rpt-exp-pie"></canvas></div>
                 <div class="donut-legend-side">
                   ${expCats.map((d, i) => this.drillTag(catHref("EXPENSE", d.name), "rpt-legend-row", `
-                    <span><i class="swatch" style="background: ${colors[i % colors.length]}"></i><span translate="no">${esc(d.name)}</span></span><b>${tex ? Math.round((d.amount / tex) * 100) : 0}% · ${esc(money(d.amount, ccy))}</b>`, "Mở các khoản chi của loại này ở tab mới")).join("")}
+                    <span><i class="swatch" style="background: ${colors[i % colors.length]}"></i><span translate="no">${esc(d.name)}</span></span><b>${tex ? Math.round((d.amount / tex) * 100) : 0}% · ${esc(fmtCcy(d.amount, ccy))}</b>`, "Mở các khoản chi của loại này ở tab mới")).join("")}
                 </div>
               </div>`}
         </article>
@@ -723,7 +751,7 @@ const ReportsPage = {
         options: { plugins: { legend: { display: false } }, cutout, maintainAspectRatio: false, ...(animate ? {} : { animation: false }) },
       }));
     };
-    const conv = (v) => (ccy === "EUR" ? v * FX_USD_TO_EUR : v);
+    const conv = (v) => round2(v);
     this.charts.push(new Chart(root.querySelector("#rpt-trend"), {
       type: "line",
       data: {

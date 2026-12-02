@@ -31,6 +31,8 @@ namespace Fin.Infrastructure.Finance.Mappers
             PaymentMethod = entry.PaymentMethod,
             Source = entry.Source,
             LinkedIncomeId = entry.LinkedIncomeId,
+            StatusId = entry.StatusId,
+            ShopId = entry.ShopId,
             ReferenceCode = entry.Details.ReferenceCode,
             UnitPrice = entry.Details.UnitPrice,
             ItemTotal = entry.Details.ItemTotal,

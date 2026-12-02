@@ -1,4 +1,4 @@
-// Đường dẫn tuyệt đối của các nơi lưu file (chứng từ, token Etsy, trạng thái đồng bộ).
+// Đường dẫn tuyệt đối của các nơi lưu file (chứng từ, token Etsy, key của các shop, trạng thái đồng bộ).
 using Fin.Infrastructure.Finance.Options;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -14,11 +14,13 @@ namespace Fin.Infrastructure.Finance.Storage
             var root = environment.ContentRootPath;
             UploadsFolder = Path.GetFullPath(Path.Combine(root, options.Value.UploadsFolder));
             EtsyTokenFile = Path.GetFullPath(Path.Combine(root, options.Value.EtsyTokenFile));
+            EtsyShopsFile = Path.GetFullPath(Path.Combine(root, options.Value.EtsyShopsFile));
             EtsyAutoSyncFile = Path.GetFullPath(Path.Combine(root, options.Value.EtsyAutoSyncFile));
         }
 
         public string UploadsFolder { get; }
         public string EtsyTokenFile { get; }
+        public string EtsyShopsFile { get; }
         public string EtsyAutoSyncFile { get; }
     }
 }

@@ -21,6 +21,10 @@ namespace Fin.Model.Dto.Finance.Requests
         public string? Payee { get; set; }
         public string? OriginScope { get; set; }
         public string? PaymentMethod { get; set; }
+        /// <summary>Trạng thái đơn (chỉ khoản thu). Thêm mới để trống = trạng thái mặc định; sửa để trống = giữ nguyên.</summary>
+        public long? StatusId { get; set; }
+        /// <summary>Shop của khoản; để trống = không thuộc shop nào. Khoản nhập từ Etsy luôn giữ shop đã có.</summary>
+        public long? ShopId { get; set; }
         public string? ReferenceCode { get; set; }
         public decimal? UnitPrice { get; set; }
         public decimal? ItemTotal { get; set; }

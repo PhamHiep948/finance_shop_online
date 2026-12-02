@@ -5,7 +5,7 @@ using Fin.Presentation.Shared.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Key Etsy nằm trong file riêng (không đưa lên git); sửa file là có hiệu lực, không cần khởi động lại API.
+// Cấu hình Etsy chung (địa chỉ quay về, % VAT…) nằm trong file riêng (không đưa lên git); key của từng shop nhập trên giao diện.
 builder.Configuration.AddJsonFile("etsy.settings.json", optional: true, reloadOnChange: true);
 
 var cfg = builder.Configuration;
@@ -25,6 +25,9 @@ services.AddApiVersioningExtension();
 services.AddSwaggerExtension();
 
 var app = builder.Build();
+
+// Key / token Etsy kiểu cũ (một shop) chuyển sang danh sách shop ở lần chạy đầu tiên.
+await app.Services.MoveLegacyEtsyKeysAsync();
 
 app.UseErrorHandlingMiddleware();
 // API phục vụ luôn frontend HTML / JS, nên cả app chạy tại http://localhost:5000.

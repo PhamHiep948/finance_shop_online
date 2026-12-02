@@ -26,8 +26,8 @@ namespace Fin.Tests.Unit.Services
         /// <summary>Gọi handler lượt xem theo khoảng ngày.</summary>
         private async Task<EtsyListingViewsResponse> ViewsAsync(string from, string to = "2026-10-24")
         {
-            var result = await new GetEtsyListingViewsHandler(_etsy, Stats())
-                .Handle(new GetEtsyListingViewsQuery { From = from, To = to }, CancellationToken.None);
+            var result = await new GetEtsyListingViewsHandler(FakeEtsyClients.AccessFor(_unitOfWork, _etsy), Stats())
+                .Handle(new GetEtsyListingViewsQuery { ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, From = from, To = to }, CancellationToken.None);
             Assert.True(result.Succeeded);
             return result.Data!;
         }
@@ -46,7 +46,7 @@ namespace Fin.Tests.Unit.Services
         /// <summary>Gọi handler danh sách sản phẩm.</summary>
         private async Task<List<EtsyListingDto>> ListingsAsync()
         {
-            var result = await new GetEtsyListingsHandler(_etsy, Stats()).Handle(new GetEtsyListingsQuery(), CancellationToken.None);
+            var result = await new GetEtsyListingsHandler(FakeEtsyClients.AccessFor(_unitOfWork, _etsy), Stats()).Handle(new GetEtsyListingsQuery { ShopId = InMemoryFinanceUnitOfWork.DefaultShopId }, CancellationToken.None);
             Assert.True(result.Succeeded);
             return result.Data!;
         }
@@ -54,8 +54,8 @@ namespace Fin.Tests.Unit.Services
         /// <summary>Gọi handler doanh số với khoảng ngày.</summary>
         private async Task<EtsySalesResponse> SalesAsync(string from = "2026-08-01", string to = "2026-10-24")
         {
-            var result = await new GetEtsySalesHandler(_unitOfWork, _etsy, EtsyOptionsFor.Shop())
-                .Handle(new GetEtsySalesQuery { From = from, To = to }, CancellationToken.None);
+            var result = await new GetEtsySalesHandler(_unitOfWork, FakeEtsyClients.AccessFor(_unitOfWork, _etsy), EtsyOptionsFor.Shop())
+                .Handle(new GetEtsySalesQuery { ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, From = from, To = to }, CancellationToken.None);
             Assert.True(result.Succeeded);
             return result.Data!;
         }
@@ -267,15 +267,15 @@ namespace Fin.Tests.Unit.Services
         [InlineData("2026-02-30", "2026-10-24", false)]
         public void Sales_and_fees_take_two_days_at_most_a_year_apart(string? from, string to, bool valid)
         {
-            Assert.Equal(valid, new GetEtsySalesValidator().Validate(new GetEtsySalesQuery { From = from, To = to }).IsValid);
-            Assert.Equal(valid, new GetEtsyFeesValidator().Validate(new GetEtsyFeesQuery { From = from, To = to }).IsValid);
+            Assert.Equal(valid, new GetEtsySalesValidator().Validate(new GetEtsySalesQuery { ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, From = from, To = to }).IsValid);
+            Assert.Equal(valid, new GetEtsyFeesValidator().Validate(new GetEtsyFeesQuery { ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, From = from, To = to }).IsValid);
         }
 
         /// <summary>"Làm mới" xóa dữ liệu Etsy đang giữ tạm.</summary>
         [Fact]
         public async Task Refresh_forgets_the_kept_etsy_data()
         {
-            var result = await new RefreshEtsyDataHandler(_etsy).Handle(new RefreshEtsyDataCommand(), CancellationToken.None);
+            var result = await new RefreshEtsyDataHandler(new FakeEtsyClients(_etsy)).Handle(new RefreshEtsyDataCommand(), CancellationToken.None);
 
             Assert.True(result.Succeeded);
             Assert.Equal(1, _etsy.Invalidations);
@@ -292,12 +292,12 @@ namespace Fin.Tests.Unit.Services
                 .WithDailyRate(new DateOnly(2026, 9, 2), 1.3m);
             _etsy.Receipts.Add(Receipt("1", new DateOnly(2026, 9, 2), (1, 1, 10m)));
 
-            var result = await new GetEtsyOrdersHandler(unitOfWork, _etsy, EtsyOptionsFor.Shop())
-                .Handle(new GetEtsyOrdersQuery { From = "2026-09-01", To = "2026-09-30" }, CancellationToken.None);
+            var result = await new GetEtsyOrdersHandler(unitOfWork, FakeEtsyClients.AccessFor(unitOfWork, _etsy), EtsyOptionsFor.Shop())
+                .Handle(new GetEtsyOrdersQuery { ShopId = InMemoryFinanceUnitOfWork.DefaultShopId, From = "2026-09-01", To = "2026-09-30" }, CancellationToken.None);
             var order = Assert.Single(result.Data!);
             Assert.Equal(("EUR", 10m), (order.Currency, order.Amount));
 
-            await new EtsyOrderImporter(unitOfWork, new AuditTrail(unitOfWork)).ImportAsync([order], "Nhập từ Etsy", CancellationToken.None);
+            await new EtsyOrderImporter(unitOfWork, new AuditTrail(unitOfWork)).ImportAsync([order], InMemoryFinanceUnitOfWork.DefaultShopId, "Nhập từ Etsy", CancellationToken.None);
 
             var entry = Assert.Single(unitOfWork.Entries);
             Assert.Equal(("EUR", 10m, 10m), (entry.CurrencyCode, entry.Amount, entry.AmountAfterTax));

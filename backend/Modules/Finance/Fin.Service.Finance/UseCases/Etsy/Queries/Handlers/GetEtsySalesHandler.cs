@@ -2,6 +2,7 @@
 using System.Globalization;
 using Fin.Infrastructure.Finance.Interfaces;
 using Fin.Infrastructure.Finance.Options;
+using Fin.Infrastructure.Shared.ErrorCodes;
 using Fin.Infrastructure.Shared.Wrappers;
 using Fin.Model.Dto.Finance.Responses;
 using Fin.Service.Finance.Constants;
@@ -17,19 +18,19 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
     public sealed class GetEtsySalesHandler : IRequestHandler<GetEtsySalesQuery, Response<EtsySalesResponse>>
     {
         private readonly IFinanceUnitOfWork _unitOfWork;
-        private readonly IEtsyClient _etsyClient;
+        private readonly EtsyShopAccess _shops;
         private readonly IOptionsMonitor<EtsyOptions> _options;
 
         /// <summary>Nhận các phụ thuộc từ DI.</summary>
-        public GetEtsySalesHandler(IFinanceUnitOfWork unitOfWork, IEtsyClient etsyClient, IOptionsMonitor<EtsyOptions> options)
+        public GetEtsySalesHandler(IFinanceUnitOfWork unitOfWork, EtsyShopAccess shops, IOptionsMonitor<EtsyOptions> options)
         {
             _unitOfWork = unitOfWork;
-            _etsyClient = etsyClient;
+            _shops = shops;
             _options = options;
         }
 
         /// <summary>
-        /// Thống kê doanh số Etsy trong khoảng ngày: số đơn, số sản phẩm bán, doanh thu (trước thuế, cùng cách tính với Khoản
+        /// Thống kê doanh số Etsy của shop trong khoảng ngày: số đơn, số sản phẩm bán, doanh thu (trước thuế, cùng cách tính với Khoản
         /// thu), và doanh số từng sản phẩm. Tiền quy sang USD theo tỷ giá ngày của từng đơn.
         /// </summary>
         public async Task<Response<EtsySalesResponse>> Handle(GetEtsySalesQuery request, CancellationToken cancellationToken)
@@ -41,7 +42,11 @@ namespace Fin.Service.Finance.UseCases.Etsy.Queries.Handlers
                 (from, to) = (to, from);
             }
 
-            var receipts = await _etsyClient.GetPaidReceiptsAsync(from, to, cancellationToken);
+            if (await _shops.ClientAsync(request.ShopId, cancellationToken) is not { } client)
+            {
+                return Response<EtsySalesResponse>.Fail(ErrorCodeEnum.SHP_ERR_001);
+            }
+            var receipts = await client.GetPaidReceiptsAsync(from, to, cancellationToken);
             var rates = await FxRateBook.LoadAsync(_unitOfWork, cancellationToken);
             var vat = _options.CurrentValue.EuVatPercent;
             var lines = receipts

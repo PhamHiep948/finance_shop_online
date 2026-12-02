@@ -207,6 +207,10 @@ namespace Fin.Infrastructure.Finance.Migrations
                         .HasColumnType("int")
                         .HasColumnName("favorites");
 
+                    b.Property<ulong?>("ShopId")
+                        .HasColumnType("bigint unsigned")
+                        .HasColumnName("shop_id");
+
                     b.Property<DateTime>("UpdatedAt")
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("datetime")
@@ -223,6 +227,9 @@ namespace Fin.Infrastructure.Finance.Migrations
 
                     b.HasIndex("Date")
                         .HasDatabaseName("idx_etsy_listing_daily_date");
+
+                    b.HasIndex("ShopId", "Date")
+                        .HasDatabaseName("idx_etsy_listing_daily_shop_date");
 
                     b.ToTable("etsy_listing_daily", (string)null);
                 });
@@ -374,10 +381,18 @@ namespace Fin.Infrastructure.Finance.Migrations
                         .HasColumnType("varchar(40)")
                         .HasColumnName("sales_channel");
 
+                    b.Property<ulong?>("ShopId")
+                        .HasColumnType("bigint unsigned")
+                        .HasColumnName("shop_id");
+
                     b.Property<string>("Source")
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)")
                         .HasColumnName("source");
+
+                    b.Property<ulong?>("StatusId")
+                        .HasColumnType("bigint unsigned")
+                        .HasColumnName("status_id");
 
                     b.Property<decimal>("TaxPercent")
                         .HasPrecision(6, 2)
@@ -399,10 +414,78 @@ namespace Fin.Infrastructure.Finance.Migrations
                     b.HasIndex("LinkedIncomeId")
                         .HasDatabaseName("idx_linked_income");
 
+                    b.HasIndex("ShopId");
+
+                    b.HasIndex("StatusId");
+
                     b.HasIndex("Kind", "Date")
                         .HasDatabaseName("idx_kind_date");
 
                     b.ToTable("ledger_entries", (string)null);
+                });
+
+            modelBuilder.Entity("Fin.Domain.Finance.Entities.OrderStatus", b =>
+                {
+                    b.Property<ulong>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint unsigned")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<ulong>("Id"));
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasColumnType("char(7)")
+                        .HasColumnName("color");
+
+                    b.Property<bool>("IsDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_default");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("uq_status_name");
+
+                    b.ToTable("order_statuses", (string)null);
+                });
+
+            modelBuilder.Entity("Fin.Domain.Finance.Entities.Shop", b =>
+                {
+                    b.Property<ulong>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint unsigned")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<ulong>("Id"));
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasColumnType("char(7)")
+                        .HasColumnName("color");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("uq_shop_name");
+
+                    b.ToTable("shops", (string)null);
                 });
 
             modelBuilder.Entity("Fin.Domain.Finance.Entities.Translation", b =>
@@ -469,6 +552,18 @@ namespace Fin.Infrastructure.Finance.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_ledger_category");
+
+                    b.HasOne("Fin.Domain.Finance.Entities.Shop", null)
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_ledger_shop");
+
+                    b.HasOne("Fin.Domain.Finance.Entities.OrderStatus", null)
+                        .WithMany()
+                        .HasForeignKey("StatusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_ledger_status");
                 });
 
             modelBuilder.Entity("Fin.Domain.Finance.Entities.LedgerEntry", b =>

@@ -19,7 +19,9 @@ namespace Fin.Infrastructure.Finance.UnitOfWorks
             IFxDailyRateRepository fxDailyRateRepository,
             ICategoryGroupRepository categoryGroupRepository,
             ITranslationRepository translationRepository,
-            IEtsyListingStatRepository etsyListingStatRepository)
+            IEtsyListingStatRepository etsyListingStatRepository,
+            IOrderStatusRepository orderStatusRepository,
+            IShopRepository shopRepository)
             : base(context)
         {
             CategoryRepository = categoryRepository;
@@ -31,6 +33,8 @@ namespace Fin.Infrastructure.Finance.UnitOfWorks
             CategoryGroupRepository = categoryGroupRepository;
             TranslationRepository = translationRepository;
             EtsyListingStatRepository = etsyListingStatRepository;
+            OrderStatusRepository = orderStatusRepository;
+            ShopRepository = shopRepository;
         }
 
         public ICategoryRepository CategoryRepository { get; }
@@ -50,5 +54,9 @@ namespace Fin.Infrastructure.Finance.UnitOfWorks
         public ITranslationRepository TranslationRepository { get; }
 
         public IEtsyListingStatRepository EtsyListingStatRepository { get; }
+
+        public IOrderStatusRepository OrderStatusRepository { get; }
+
+        public IShopRepository ShopRepository { get; }
     }
 }

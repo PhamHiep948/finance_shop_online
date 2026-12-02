@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using Fin.Infrastructure.Finance.Exceptions;
 using Fin.Infrastructure.Finance.External;
+using Fin.Infrastructure.Finance.Models;
 using Fin.Infrastructure.Finance.Options;
 using Fin.Infrastructure.Finance.Storage;
 using Fin.Tests.Unit.Support;
@@ -16,22 +17,28 @@ namespace Fin.Tests.Unit.Services
 
         private readonly TempHostEnvironment _host = new();
         private readonly FakeHttpHandler _http = new();
-        private readonly FinanceStoragePaths _paths;
+        private const long ShopId = 1;
+
+        private readonly FileEtsyShopSecretStore _secrets;
         private readonly EtsyClient _client;
 
-        /// <summary>Chuẩn bị máy chủ giả, thư mục tạm và một token hợp lệ như đã bấm "Kết nối Etsy" trước đó.</summary>
+        /// <summary>
+        /// Chuẩn bị máy chủ giả, thư mục tạm, key của shop 1 (mã shop Etsy 777) và một token hợp lệ như đã bấm "Kết nối Etsy"
+        /// trước đó.
+        /// </summary>
         public EtsyClientTests()
         {
-            _paths = new FinanceStoragePaths(_host, Microsoft.Extensions.Options.Options.Create(new FinanceStorageOptions()));
-            File.WriteAllText(_paths.EtsyTokenFile, JsonSerializer.Serialize(new
+            var paths = new FinanceStoragePaths(_host, Microsoft.Extensions.Options.Options.Create(new FinanceStorageOptions()));
+            _secrets = new FileEtsyShopSecretStore(paths);
+            _secrets.Update(ShopId, s =>
             {
-                AccessToken = "access-1",
-                RefreshToken = "refresh-1",
-                ExpiresAt = new DateTime(2099, 1, 1),
-                ShopId = "777",
-            }));
-            _client = new EtsyClient(new FakeHttpClientFactory(_http), EtsyOptionsFor.Shop(),
-                _paths, new FixedTimeProvider(new DateTime(2026, 10, 24, 10, 0, 0)));
+                s.ApiKey = "key";
+                s.SharedSecret = "secret";
+                s.EtsyShopId = "777";
+                s.Token = new EtsyToken("access-1", "refresh-1", new DateTime(2099, 1, 1), "777");
+            });
+            _client = new EtsyClient(ShopId, new FakeHttpClientFactory(_http), EtsyOptionsFor.Shop(),
+                _secrets, new FixedTimeProvider(new DateTime(2026, 10, 24, 10, 0, 0)));
         }
 
         /// <summary>Xóa thư mục tạm.</summary>
@@ -251,10 +258,10 @@ namespace Fin.Tests.Unit.Services
             Assert.Contains("sản phẩm", error.Message);
             Assert.Contains("Missing scope listings_r", error.Message);
             Assert.Contains("Kết nối Etsy\" lại", error.Message);
-            Assert.True(File.Exists(_paths.EtsyTokenFile));
+            Assert.NotNull(_secrets.Get(ShopId)!.Token);
         }
 
-        /// <summary>Lỗi 401 thì xóa token đã lưu.</summary>
+        /// <summary>Lỗi 401 thì xóa token đã lưu (giữ key của shop).</summary>
         [Fact]
         public async Task Unauthorized_drops_the_saved_token()
         {
@@ -264,14 +271,15 @@ namespace Fin.Tests.Unit.Services
                 _client.GetLedgerEntriesAsync(new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 30), CancellationToken.None));
 
             Assert.Contains("hết hạn", error.Message);
-            Assert.False(File.Exists(_paths.EtsyTokenFile));
+            Assert.Null(_secrets.Get(ShopId)!.Token);
+            Assert.Equal("key", _secrets.Get(ShopId)!.ApiKey);
         }
 
         /// <summary>Chưa có token thì không gửi request nào.</summary>
         [Fact]
         public async Task Without_a_token_nothing_is_sent()
         {
-            File.Delete(_paths.EtsyTokenFile);
+            _secrets.Update(ShopId, s => s.Token = null);
 
             await Assert.ThrowsAsync<EtsyException>(() => _client.GetListingsAsync(CancellationToken.None));
 

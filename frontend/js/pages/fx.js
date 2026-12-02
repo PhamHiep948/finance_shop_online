@@ -61,7 +61,7 @@ const FxPage = {
     const now = new Date();
     const sixAgo = this.ym(new Date(now.getFullYear(), now.getMonth() - 5, 1));
     const limit = this.ym(new Date(now.getFullYear(), now.getMonth() - 35, 1));
-    const first = [...store.incomes.map((x) => x.incomeDate), ...store.expenses.map((x) => x.expenseDate)]
+    const first = [...store.allIncomes.map((x) => x.incomeDate), ...store.allExpenses.map((x) => x.expenseDate)]
       .filter(Boolean).map((d) => d.slice(0, 7)).sort()[0];
     const from = first && first < sixAgo ? first : sixAgo;
     return from < limit ? limit : from;

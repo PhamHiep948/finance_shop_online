@@ -12,11 +12,12 @@ function loadPageSize(kind) {
   return Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_PAGE_SIZE) : PAGE_SIZE;
 }
 
-/** HTML một ô tổng phía trên danh sách (nhãn, giá trị, mức thay đổi). */
-function kpiCardHtml({ label, value, delta }) {
+/** HTML một ô tổng phía trên danh sách (nhãn, giá trị, mức thay đổi); có `help` thì thêm nút "?" xem cách tính. */
+function kpiCardHtml({ label, value, delta, help }) {
   const deltaCls = String(delta || "").startsWith("-") ? "down" : "up";
   return `
     <article class="card kpi">
+      ${help ? helpTipHtml(label, help) : ""}
       <div class="label">${esc(label)}</div>
       <div class="value num">${esc(value)}</div>
       ${delta ? `<div class="chg ${deltaCls}">${esc(delta)}</div>` : ""}
@@ -69,7 +70,7 @@ function splitPaid(paid, pct) {
  */
 function costFieldsHtml(rec) {
   const inEu = rec?.saleRegion === "IN_EU";
-  const linked = rec?.id ? costOf(rec, store.expenses).items[0] : null;
+  const linked = rec?.id ? costOf(rec, store.allExpenses).items[0] : null;
   const date = linked?.expenseDate || rec?.incomeDate || store.lock.today;
   const ccy = linked?.currency || store.ccy;
   const paid = linked ? linked.orig.amountAfterTax : "";
@@ -185,6 +186,22 @@ function storedCurrencyRow(rec, editable) {
     { hint: esc(original) });
 }
 
+/**
+ * Ô chọn trạng thái đơn (tên trạng thái không dịch). `attrs`: thuộc tính thêm cho thẻ select (name / data-action).
+ * Khoản chưa có trạng thái thì chọn sẵn trạng thái mặc định.
+ */
+function statusSelectHtml(attrs, value) {
+  const current = value ?? defaultStatus()?.id;
+  return `<select ${attrs} translate="no">${optionsHtml(ORDER_STATUSES.map((x) => [x.id, x.name]), current)}</select>`;
+}
+
+/**
+ * Ô chọn shop của khoản (tên shop không dịch nhờ danh sách tên người dùng). `value` "" = không thuộc shop nào.
+ */
+function shopSelectHtml(attrs, value) {
+  return `<select ${attrs}>${optionsHtml([["", "Không thuộc shop"], ...SHOPS.map((x) => [x.id, x.name])], value ?? "")}</select>`;
+}
+
 /** Danh sách gợi ý cho ô "Nhóm sản phẩm" (gõ tên mới được, lưu sẽ tự thêm nhóm). */
 function productGroupListHtml() {
   return `<datalist id="product-groups">${INCOME_CATEGORIES.map((c) => `<option value="${esc(c.name)}"></option>`).join("")}</datalist>`;
@@ -281,6 +298,14 @@ function recordFormHtml(kind, rec, animate) {
           `<input name="productGroup" list="product-groups" autocomplete="off" value="${esc(r.categoryId == null ? "" : catName(cats, r.categoryId))}" placeholder="Để trống hoặc gõ tên nhóm" />${productGroupListHtml()}`,
           { hint: "Chọn nhóm có sẵn hoặc gõ tên mới (tự thêm khi lưu)." })
       : drInput("tags", "Loại chi", `<select name="categoryId">${catOptions}</select>`, { required: true }),
+    isIncome && ORDER_STATUSES.length
+      ? drInput("circle-check", "Trạng thái", statusSelectHtml('name="statusId"', rec?.statusId),
+          { hint: rec ? "" : "Đơn mới mặc định theo trạng thái mặc định (đổi ở nút Trạng thái trên danh sách khoản thu)." })
+      : "",
+    SHOPS.length && r.source !== "ETSY"
+      ? drInput("store", "Shop", shopSelectHtml('name="shopId"', rec ? rec.shopId : viewedShop()?.id),
+          { hint: rec ? "" : "Mặc định là shop đang xem ở thanh trên cùng." })
+      : "",
     drInput("file-text", isIncome ? "Tên sản phẩm" : "Nội dung",
       `<input name="description" required value="${esc(r.description)}"${isIncome ? ' placeholder="VD: Lily Flower"' : ""} />`, { required: true }),
     isIncome ? "" : drInput("user", "Bên nhận", `<input name="recipient" value="${esc(r.recipient)}" placeholder="Cửa hàng, nhà cung cấp…" />`),
@@ -463,8 +488,7 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
   }
   const date = rec[isIncome ? "incomeDate" : "expenseDate"];
   const locked = isLocked(date);
-  const st = recStatus(rec.id, kind, rec);
-  const statusCls = st.k === "done" ? "ok" : st.k === "pending" ? "warn" : "neutral";
+  const st = recStatus(kind, rec);
   const cats = isIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   const catLabel = esc(rec.categoryId == null ? NO_GROUP : catName(cats, rec.categoryId));
   const amount = Number(rec.amount) || 0;
@@ -508,7 +532,7 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
         drRow("map-pin", "Phạm vi", scopeText(rec.originScope), "", ed("originScope")),
         drRow("hash", "ID hóa đơn", rec.invoiceId ? `<span class="cell-code">${esc(rec.invoiceId)}</span>` : dash, "", ed("invoiceId")),
         rec.linkedIncomeId ? drRow("link", "Của khoản thu", (() => {
-          const inc = store.incomes.find((x) => String(x.id) === String(rec.linkedIncomeId));
+          const inc = store.allIncomes.find((x) => String(x.id) === String(rec.linkedIncomeId));
           return inc
             ? `<a class="dr-link" href="#/incomes?view=${inc.id}" translate="no">${esc(inc.description)}</a>${inc.orderCode ? ` <span class="muted" translate="no">· ${esc(inc.orderCode)}</span>` : ""}`
             : '<span class="muted">Khoản thu đã bị xóa</span>';
@@ -560,11 +584,16 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
         <section class="dr-section">
           <h4>Trạng thái</h4>
           <div class="dr-rows">
-            ${drRow("circle-check", "Trạng thái", `<span class="badge ${statusCls}">${st.t}</span>`)}
+            ${isIncome && ORDER_STATUSES.length
+              ? drInput("circle-check", "Trạng thái",
+                  `<span class="status-pick">${statusBadgeHtml(st)}${statusSelectHtml('data-action="set-status" aria-label="Đổi trạng thái"', rec.statusId)}</span>`,
+                  { hint: "Tự chọn, không lấy từ Etsy; đổi được cả khi đã khóa sổ." })
+              : drRow("circle-check", "Trạng thái", statusBadgeHtml(st) || dash)}
+            ${SHOPS.length ? drRow("store", "Shop", shopBadgeHtml(rec.shopId, "", true) || '<span class="muted">Không thuộc shop</span>') : ""}
             ${store.lock.enabled ? drRow(locked ? "lock" : "lock-open", "Khóa sổ", locked
               ? `<span class="lock-text locked">Đã khóa sổ ${esc(periodName(date).toLowerCase())}</span>`
               : `<span class="lock-text open">Đang mở · sửa được đến hết ${esc(dmy(lastEditableDay(date)))}</span>`) : ""}
-            ${fromEtsy ? drRow("store", "Nguồn", '<span class="lock-text locked">Nhập từ Etsy · chỉ sửa được nhóm sản phẩm, số tiền, loại tiền và tiền xưởng / ship</span>') : ""}
+            ${fromEtsy ? drRow("store", "Nguồn", '<span class="lock-text locked">Nhập từ Etsy · chỉ sửa được nhóm sản phẩm, trạng thái, số tiền, loại tiền và tiền xưởng / ship; shop giữ theo shop đã đồng bộ</span>') : ""}
             ${isEtsyAds(rec) ? drRow("store", "Nguồn", '<span class="lock-text open">Phí quảng cáo nhập từ Etsy · sửa được, Lịch sử giữ số Etsy ban đầu</span>') : ""}
             ${drRow("clock", "Tạo lúc", esc(when(rec.createdAt)))}
             ${rec.updatedAt && rec.updatedAt !== rec.createdAt ? drRow("pencil", "Cập nhật", esc(when(rec.updatedAt))) : ""}
@@ -606,14 +635,14 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
  * Lợi nhuận = trước thuế của đơn − tiền xưởng (ngoài EU) / tiền ship (trong EU) trước thuế, như file Excel.
  */
 function costSectionHtml(rec) {
-  const cost = costOf(rec, store.expenses);
+  const cost = costOf(rec, store.allExpenses);
   const linked = cost.items[0];
   const kindLabel = costKindLabel(rec);
   const date = rec.incomeDate;
   const m = (v) => esc(money(v, store.ccy, date));
   const before = toDisplay(cost.before, store.ccy, linked?.expenseDate || date);
   const after = toDisplay(cost.total, store.ccy, linked?.expenseDate || date);
-  const profit = profitOf(rec, store.expenses);
+  const profit = profitIn(rec, store.allExpenses, store.ccy);
   return `
     <section class="dr-section">
       <div class="dr-section-head">
@@ -626,7 +655,7 @@ function costSectionHtml(rec) {
         ${drRow("receipt", `${kindLabel} sau thuế`, `<b class="minus" data-cost-live="after">${esc(fmtCcy(after, store.ccy))}</b>`)}
       </div>` : ""}
       <div class="dr-rows" data-income-before="${esc(toDisplay(rec.amount, store.ccy, date))}">
-        ${drRow("trending-up", "Lợi nhuận", `<b class="${profit < 0 ? "minus" : "plus"}" data-cost-live="profit">${m(profit)}</b>
+        ${drRow("trending-up", "Lợi nhuận", `<b class="${profit < 0 ? "minus" : "plus"}" data-cost-live="profit">${esc(fmtCcy(profit, store.ccy))}</b>
           <span class="muted">= trước thuế − ${kindLabel.toLowerCase()} trước thuế</span>`, "is-total income")}
       </div>
       <form class="cost-form" data-form="cost">
@@ -662,7 +691,7 @@ function createRecordsPage(kind) {
     const qq = s.q.toLowerCase().trim();
     const costIds = {};
     if (isIncome && qq) {
-      store.expenses.forEach((x) => {
+      store.allExpenses.forEach((x) => {
         if (x.linkedIncomeId != null && x.invoiceId) costIds[x.linkedIncomeId] = `${costIds[x.linkedIncomeId] || ""} ${x.invoiceId}`;
       });
     }
@@ -676,6 +705,7 @@ function createRecordsPage(kind) {
         (!s.cats.length || s.cats.includes(r.categoryId == null ? "none" : String(r.categoryId))) &&
         (!s.src || r.source === s.src) &&
         (!s.region || r.saleRegion === s.region) &&
+        (!s.status || String(r.statusId) === s.status) &&
         (!s.origin || r.originScope === s.origin) &&
         (!s.from || date >= s.from) &&
         (!s.to || date <= s.to)
@@ -685,8 +715,8 @@ function createRecordsPage(kind) {
 
   /**
    * Các ô tổng theo đúng danh sách đang lọc (khoảng ngày, loại, nguồn, tìm kiếm…).
-   * Xem bằng EUR thì từng khoản quy theo tỷ giá tháng của nó rồi mới cộng; lợi nhuận mỗi đơn chỉ làm tròn một lần
-   * (giống file Excel).
+   * Từng khoản quy theo tỷ giá ngày / tháng của nó rồi mới cộng; lợi nhuận mỗi đơn = trước thuế − tiền xưởng / ship
+   * trước thuế đã quy đổi (profitIn), nên tổng lợi nhuận khớp hai ô bên cạnh (giống file Excel).
    */
   function kpis() {
     const { ccy } = store;
@@ -698,18 +728,36 @@ function createRecordsPage(kind) {
       : "Toàn bộ thời gian";
     const before = total((x) => x.amount);
     const after = total(afterTaxOf);
-    const profit = isIncome ? total((x) => profitOf(x, store.expenses)) : 0;
+    const profit = isIncome ? round2(rows.reduce((t, x) => t + profitIn(x, store.allExpenses, ccy), 0)) : 0;
+    const name = isIncome ? "khoản thu" : "khoản chi";
+    const filterNote = `Tính trên các ${name} đang hiện theo bộ lọc (khoảng ngày, loại, nguồn, ô tìm kiếm).`;
+    const fxNote = ccy === "EUR"
+      ? "Khoản lưu bằng USD được quy sang EUR theo tỷ giá ngày / tháng của chính khoản đó rồi mới cộng; khoản lưu bằng EUR giữ nguyên số."
+      : "Khoản lưu bằng EUR được quy sang USD theo tỷ giá ngày / tháng của chính khoản đó rồi mới cộng; khoản lưu bằng USD giữ nguyên số.";
+    const countHelp = [`Đếm số ${name} trong danh sách: ${rows.length}.`, filterNote];
+    const beforeHelp = [`Cộng cột Trước thuế của ${rows.length} ${name} = ${fmt(before)}.`, fxNote, filterNote];
+    const afterHelp = [
+      `Cộng cột Sau thuế của ${rows.length} ${name} = ${fmt(after)}.`,
+      `Thuế = Sau thuế − Trước thuế = ${fmt(after)} − ${fmt(before)} = ${fmt(after - before)}.`,
+      fxNote,
+    ];
     return isIncome
       ? [
-          { label: "Số đơn hàng", value: String(rows.length), delta: period },
-          { label: "Tổng doanh thu (trước thuế)", value: fmt(before), delta: period },
-          { label: "Tổng sau thuế", value: fmt(after), delta: `Thuế: ${fmt(after - before)}` },
-          { label: "Lợi nhuận", value: fmt(profit), delta: "Trước thuế − xưởng / ship trước thuế" },
+          { label: "Số đơn hàng", value: String(rows.length), delta: period, help: countHelp },
+          { label: "Tổng doanh thu (trước thuế)", value: fmt(before), delta: period, help: beforeHelp },
+          { label: "Tổng sau thuế", value: fmt(after), delta: `Thuế: ${fmt(after - before)}`, help: afterHelp },
+          {
+            label: "Lợi nhuận", value: fmt(profit), delta: "Trước thuế − xưởng / ship trước thuế", help: [
+              "Mỗi đơn: Trước thuế − tiền xưởng / tiền ship trước thuế gắn với đơn đó, rồi cộng tất cả các đơn.",
+              `= ${fmt(before)} − ${fmt(before - profit)} = ${fmt(profit)}.`,
+              "Chỉ trừ tiền xưởng / ship của từng đơn; các khoản chi khác (quảng cáo, phí Etsy, nguyên liệu…) không trừ ở đây mà trừ trong Lợi nhuận ròng ở trang Báo cáo.",
+            ],
+          },
         ]
       : [
-          { label: "Số khoản chi", value: String(rows.length), delta: period },
-          { label: "Tổng chi phí (trước thuế)", value: fmt(before), delta: period },
-          { label: "Tổng sau thuế", value: fmt(after), delta: `Thuế: ${fmt(after - before)}` },
+          { label: "Số khoản chi", value: String(rows.length), delta: period, help: countHelp },
+          { label: "Tổng chi phí (trước thuế)", value: fmt(before), delta: period, help: beforeHelp },
+          { label: "Tổng sau thuế", value: fmt(after), delta: `Thuế: ${fmt(after - before)}`, help: afterHelp },
         ];
   }
 
@@ -725,8 +773,6 @@ function createRecordsPage(kind) {
    */
   function bodyCell(id, r) {
     const { ccy } = store;
-    const st = recStatus(r.id, kind, r);
-    const statusCls = st.k === "done" ? "ok" : st.k === "pending" ? "warn" : "neutral";
     const srcCls = r.source === "ETSY" ? "src-etsy" : r.source === "EXCEL_IMPORT" ? "src-excel" : "src-manual";
     const sign = isIncome ? "plus" : "minus";
     const date = r[dateKey];
@@ -737,11 +783,14 @@ function createRecordsPage(kind) {
         <td>
           <div class="cell-product-wrap">
             <button type="button" class="cell-link cell-product-name" translate="no">${esc(r.description)}</button>
-            <span class="badge cell-status-badge ${statusCls}">${st.t}</span>
+            <div class="cell-tags">
+            ${statusBadgeHtml(recStatus(kind, r), "cell-status-badge")}
+            ${shopBadgeHtml(r.shopId, "cell-status-badge")}
             ${r.attachmentCount ? `<span class="cell-attach" title="${r.attachmentCount} chứng từ">${icon("paperclip", 12)}${r.attachmentCount}</span>` : ""}
             ${r.source === "ETSY" ? `<span class="cell-src-etsy" title="${isEtsyAds(r) ? "Phí quảng cáo nhập từ Etsy · sửa được" : "Nhập từ Etsy · chỉ xem / xóa"}">Etsy</span>` : ""}
             ${r.linkedIncomeId ? '<span class="cell-src-linked" title="Tiền xưởng / tiền ship nhập từ khoản thu">Từ khoản thu</span>' : ""}
             ${isLocked(r[dateKey]) ? `<span class="cell-lock" title="${esc(lockMessage(r[dateKey]))}">${icon("lock", 12)}</span>` : ""}
+            </div>
           </div>
         </td>`;
       case "category": return isIncome
@@ -782,7 +831,7 @@ function createRecordsPage(kind) {
       case "costBefore":
       case "costTax":
       case "cost": {
-        const cost = costOf(r, store.expenses);
+        const cost = costOf(r, store.allExpenses);
         if (!cost.items.length) return `<td class="amount">${dash}</td>`;
         const d = cost.items[0].expenseDate || date;
         const before = toDisplay(cost.before, ccy, d);
@@ -796,8 +845,8 @@ function createRecordsPage(kind) {
         </td>`;
       }
       case "profit": {
-        const profit = profitOf(r, store.expenses);
-        return `<td class="amount"><strong class="${profit < 0 ? "minus" : "plus"}">${m(profit)}</strong></td>`;
+        const profit = profitIn(r, store.allExpenses, ccy);
+        return `<td class="amount"><strong class="${profit < 0 ? "minus" : "plus"}">${fmtCcy(profit, ccy)}</strong></td>`;
       }
       default: return "<td></td>";
     }
@@ -819,7 +868,7 @@ function createRecordsPage(kind) {
             <div class="empty-state">
               <div class="empty-state-icon">${icon(isIncome ? "trending-up" : "receipt")}</div>
               <strong>${isIncome ? "Chưa có khoản thu nào" : "Chưa có khoản chi nào"}</strong>
-              <p>${s.q || s.cats.length || s.src || s.from || s.to ?"Không có kết quả khớp với bộ lọc hiện tại." : isIncome ? "Bắt đầu bằng cách thêm khoản thu đầu tiên." : "Bắt đầu bằng cách thêm khoản chi đầu tiên."}</p>
+              <p>${s.q || s.cats.length || s.src || s.status || s.from || s.to ? "Không có kết quả khớp với bộ lọc hiện tại." : isIncome ? "Bắt đầu bằng cách thêm khoản thu đầu tiên." : "Bắt đầu bằng cách thêm khoản chi đầu tiên."}</p>
             </div>
           </td>
         </tr>`;
@@ -876,7 +925,11 @@ function createRecordsPage(kind) {
         ${catPickHtml()}
         <div class="rpt-ctl"><span>Nguồn</span>${seg("src", sources)}</div>
         ${isIncome
-          ? `<div class="rpt-ctl"><span>Khu vực</span>${seg("region", [["", "Tất cả"], ["IN_EU", "Trong EU"], ["OUTSIDE_EU", "Ngoài EU"]])}</div>`
+          ? `<div class="rpt-ctl"><span>Khu vực</span>${seg("region", [["", "Tất cả"], ["IN_EU", "Trong EU"], ["OUTSIDE_EU", "Ngoài EU"]])}</div>
+            ${ORDER_STATUSES.length ? `<div class="rpt-ctl">
+              <span>Trạng thái</span>
+              <select class="rpt-select${s.status ? " is-active" : ""}" data-filter="status" translate="no">${optionsHtml([["", "Tất cả"], ...ORDER_STATUSES.map((x) => [x.id, x.name])], s.status)}</select>
+            </div>` : ""}`
           : `<div class="rpt-ctl">
               <span>Phạm vi</span>
               <select class="rpt-select${s.origin ? " is-active" : ""}" data-filter="origin">${optionsHtml([["", "Tất cả"], ...SCOPES.map((x) => [x.id, x.name])], s.origin)}</select>
@@ -971,13 +1024,13 @@ function createRecordsPage(kind) {
 
   /**
    * Nhận bộ lọc từ địa chỉ `params` (trang Báo cáo mở tab mới tới đây): from, to (yyyy-mm-dd), cats (id cách nhau dấu
-   * phẩy, "none" = chưa phân nhóm), src, region, origin, q. Có ít nhất một tham số thì thay toàn bộ bộ lọc đang có và
+   * phẩy, "none" = chưa phân nhóm), src, region, origin, status (id trạng thái đơn), q. Có ít nhất một tham số thì thay toàn bộ bộ lọc đang có và
    * mở hàng bộ lọc để thấy ngay đang lọc gì. `cats` chỉ giữ các loại của trang này (trang Thu & chi truyền chung một
    * danh sách cho cả hai phía); không còn loại nào thì giữ nguyên để danh sách trống đúng như báo cáo.
    * Trả về true nếu đã áp dụng.
    */
   function applyQueryFilters(params = query) {
-    if (!["from", "to", "cats", "src", "region", "origin", "q"].some((k) => params.has(k))) return false;
+    if (!["from", "to", "cats", "src", "region", "origin", "status", "q"].some((k) => params.has(k))) return false;
     const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "");
     const own = new Set(["none", ...cats().map((c) => String(c.id))]);
     const picked = (params.get("cats") || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -985,7 +1038,7 @@ function createRecordsPage(kind) {
     Object.assign(s, {
       q: params.get("q") || "",
       cats: mine.length ? mine : picked,
-      src: params.get("src") || "", region: params.get("region") || "", origin: params.get("origin") || "",
+      src: params.get("src") || "", region: params.get("region") || "", origin: params.get("origin") || "", status: params.get("status") || "",
       from: iso(params.get("from")), to: iso(params.get("to")), page: 1, showFilters: true, viewId: null,
     });
     return true;
@@ -1031,31 +1084,55 @@ function createRecordsPage(kind) {
   // ---------------------------------------------------------------- Đồng bộ Etsy
 
   /**
-   * HTML trạng thái kết nối Etsy. Thiếu / sai key là việc cấu hình phía máy chủ nên không hiện lỗi kỹ thuật
-   * cho người dùng (chi tiết đã ghi ra console khi tải trạng thái).
+   * HTML trạng thái kết nối Etsy của shop đang chọn: chưa có shop, chưa có / sai key (mở hộp Quản lý shop để nhập),
+   * chưa đăng nhập Etsy, hoặc đã kết nối.
    */
   function etsyStatusHtml(st) {
+    const shopId = s.etsy.shopId;
+    if (!shopId) {
+      return `
+        <div class="etsy-status">
+          ${icon("store", 16)}
+          <div><b>Chưa có shop nào.</b> Thêm shop và nhập key app Etsy của shop để đồng bộ đơn.</div>
+          <button class="btn primary sm" type="button" data-open-shops>${icon("plus", 14)} Thêm shop</button>
+        </div>`;
+    }
     if (!st) return '<div class="etsy-status">Đang kiểm tra kết nối…</div>';
     if (!st.configured || st.keyError) {
       return `
-        <div class="etsy-status">
-          ${icon("link", 16)}
-          <div>Đồng bộ Etsy chưa sẵn sàng.</div>
+        <div class="etsy-status warn">
+          ${icon("key-round", 16)}
+          <div><b>${st.configured ? "Etsy chưa nhận key của shop này." : "Shop này chưa có key Etsy."}</b>
+            ${st.keyError ? `<span class="muted">${esc(st.keyError)}</span>` : "Nhập Keystring và Shared Secret của app Etsy trong Quản lý shop."}</div>
+          <button class="btn primary sm" type="button" data-open-shops="${shopId}">${icon("key-round", 14)} Nhập key</button>
         </div>`;
     }
     if (!st.connected) {
       return `
         <div class="etsy-status">
           ${icon("link", 16)}
-          <div><b>Đã có key, chưa đăng nhập Etsy.</b> Bấm nút bên phải để cấp quyền đọc đơn hàng của shop${st.shopId ? ` <code>${esc(st.shopId)}</code>` : ""}.</div>
-          <a class="btn primary sm" href="${API_BASE}/api/v1/etsy/connect">${icon("link", 14)} Kết nối Etsy</a>
+          <div><b>Đã có key, chưa đăng nhập Etsy.</b> Bấm nút bên phải và đăng nhập đúng tài khoản chủ shop để cấp quyền đọc đơn hàng${st.shopId ? ` của shop <code translate="no">${esc(st.shopId)}</code>` : ""}.</div>
+          <a class="btn primary sm" href="${esc(etsyConnectUrl(shopId))}">${icon("link", 14)} Kết nối Etsy</a>
         </div>`;
     }
     return `
       <div class="etsy-status ok">
         ${icon("check", 16)}
-        <div><b>Đã kết nối shop${st.shopId ? ` <span translate="no">${esc(st.shopId)}</span>` : " Etsy"}.</b> Đơn đã nhập sẽ không bị nhập trùng.</div>
+        <div><b>Đã kết nối shop Etsy${st.shopId ? ` <span translate="no">${esc(st.shopId)}</span>` : ""}.</b> Đơn đã nhập sẽ không bị nhập trùng.</div>
         <button class="btn ghost sm" type="button" data-action="etsy-disconnect">Ngắt kết nối</button>
+      </div>`;
+  }
+
+  /** Ô chọn shop trong hộp Đồng bộ Etsy (đổi shop thì tải lại trạng thái, bỏ danh sách đơn cũ) và nút Quản lý shop. */
+  function etsyShopPickHtml() {
+    if (!SHOPS.length) return "";
+    return `
+      <div class="etsy-shop-pick">
+        <label>Shop
+          <select data-etsy-shop>${optionsHtml(SHOPS.map((x) => [x.id, x.connected ? x.name : `${x.name} (chưa kết nối)`]), s.etsy.shopId)}</select>
+        </label>
+        ${shopBadgeHtml(s.etsy.shopId, "", true)}
+        <button class="btn ghost sm" type="button" data-open-shops>${icon("settings", 14)} Quản lý shop</button>
       </div>`;
   }
 
@@ -1107,6 +1184,7 @@ function createRecordsPage(kind) {
             <h3>${icon("store", 18)} Đồng bộ đơn hàng Etsy</h3>
             <button class="icon-ghost" type="button" aria-label="Đóng" data-action="etsy-close">${icon("x")}</button>
           </div>
+          ${etsyShopPickHtml()}
           ${etsyStatusHtml(e.status)}
           ${etsyAutoHtml(store.etsyAuto)}
           <form class="etsy-range" data-form="etsy-load">
@@ -1121,7 +1199,9 @@ function createRecordsPage(kind) {
           ${etsyRatesHtml()}
           ${body}
           <div class="modal-actions etsy-foot">
-            <span class="muted">${picked.length ? `Đã chọn ${picked.length} đơn · ${esc(fmtCcy(pickedTotal, store.ccy))} (gồm thuế)` : "Đơn nhập vào để trống nhóm sản phẩm (nhập sau), kênh bán Etsy Store."}</span>
+            <span class="muted">${picked.length ? `Đã chọn ${picked.length} đơn · ${esc(fmtCcy(pickedTotal, store.ccy))} (gồm thuế)` : "Đơn nhập vào để trống nhóm sản phẩm (nhập sau), kênh bán Etsy Store."}
+              ${SHOPS.length > 1 && shopById(e.shopId) ? `Shop: ${shopBadgeHtml(e.shopId)}` : ""}
+              ${defaultStatus() ? `Trạng thái: ${statusBadgeHtml({ t: defaultStatus().name, color: defaultStatus().color })}` : ""}</span>
             <button class="btn secondary" type="button" data-action="etsy-close">Đóng</button>
             <button class="btn primary" type="button" data-action="etsy-import"${picked.length && !e.importing ? "" : " disabled"}>
               ${e.importing ? "Đang nhập…" : `Nhập ${picked.length || ""} đơn`}
@@ -1256,22 +1336,38 @@ function createRecordsPage(kind) {
     else render(root);
   }
 
-  /** Mở modal Etsy (mặc định 30 ngày gần nhất) và tải trạng thái kết nối, tỷ giá, đồng bộ tự động. */
-  async function openEtsy() {
+  /**
+   * Shop mặc định khi mở hộp Đồng bộ Etsy: shop đang chọn trước đó (nếu còn) → shop đang xem trên thanh trên cùng →
+   * shop đầu tiên đã kết nối → shop đầu tiên; chưa có shop nào thì null.
+   */
+  function defaultEtsyShopId() {
+    if (shopById(s.etsy.shopId)) return s.etsy.shopId;
+    return viewedShop()?.id ?? SHOPS.find((x) => x.connected)?.id ?? SHOPS[0]?.id ?? null;
+  }
+
+  /**
+   * Mở modal Etsy (mặc định 30 ngày gần nhất) cho shop `shopId` (bỏ trống = shop mặc định) và tải trạng thái kết nối của
+   * shop, tỷ giá, đồng bộ tự động. Đổi sang shop khác thì bỏ danh sách đơn của shop cũ.
+   */
+  async function openEtsy(shopId) {
     const today = new Date();
     const from = new Date(today);
     from.setDate(from.getDate() - 30);
-    s.etsy = { ...s.etsy, open: true, status: null, error: "", from: s.etsy.from || localISO(from), to: s.etsy.to || localISO(today) };
+    const nextShop = shopId ?? defaultEtsyShopId();
+    const sameShop = nextShop === s.etsy.shopId;
+    s.etsy = {
+      ...s.etsy, open: true, status: null, error: "", shopId: nextShop, from: s.etsy.from || localISO(from), to: s.etsy.to || localISO(today),
+      ...(sameShop ? {} : { orders: null, selected: new Set() }),
+    };
     render(root);
     try {
-      const [status, rates, auto] = await Promise.all([etsyStatus(), fxMonthly().catch(() => []), etsyAutoSync().catch(() => null)]);
+      const [status, rates, auto] = await Promise.all([
+        nextShop ? etsyStatus(nextShop) : null, fxMonthly().catch(() => []), etsyAutoSync().catch(() => null),
+      ]);
       if (auto) store.etsyAuto = auto;
+      if (s.etsy.shopId !== nextShop) return;
       s.etsy.status = status;
-      if (status && (!status.configured || status.keyError)) {
-        console.warn(status.keyError
-          ? `Key Etsy chưa dùng được: ${status.keyError}`
-          : `Chưa cấu hình key Etsy (backend/Host/Fin.Host.Api/etsy.settings.json). Callback URL: ${status.redirectUri}`);
-      }
+      if (status?.keyError) console.warn(`Key Etsy của shop chưa dùng được: ${status.keyError}`);
       s.etsy.rates = Object.fromEntries((rates || []).map((r) => [r.month, r.eurToUsd]));
     } catch (err) {
       s.etsy.status = { ready: false, configured: false, redirectUri: "" };
@@ -1285,7 +1381,7 @@ function createRecordsPage(kind) {
     s.etsy = { ...s.etsy, loading: true, error: "", orders: null, selected: new Set() };
     render(root);
     try {
-      const orders = await etsyOrders(s.etsy.from, s.etsy.to);
+      const orders = await etsyOrders(s.etsy.shopId, s.etsy.from, s.etsy.to);
       s.etsy.orders = orders;
       s.etsy.selected = new Set(orders.filter((o) => !o.imported).map((o) => o.receiptId));
     } catch (err) {
@@ -1302,7 +1398,7 @@ function createRecordsPage(kind) {
     s.etsy.importing = true;
     render(root);
     try {
-      const res = await etsyImport(picked);
+      const res = await etsyImport(s.etsy.shopId, picked);
       toast(`Đã nhập ${res.imported} đơn Etsy${res.skipped ? `, bỏ qua ${res.skipped} đơn trùng` : ""}`);
       s.etsy.importing = false;
       await reload();
@@ -1369,6 +1465,63 @@ function createRecordsPage(kind) {
       </div>`;
   }
 
+  /** Màu gợi ý cho trạng thái mới, lần lượt theo số trạng thái đã có. */
+  const STATUS_COLORS = ["#2563EB", "#16A34A", "#D97706", "#DC2626", "#7C3AED", "#0891B2", "#DB2777", "#64748B"];
+
+  /**
+   * Modal quản lý trạng thái đơn: thêm (tên + màu), đổi tên, đổi màu (chọn màu là lưu ngay), chọn trạng thái mặc định
+   * cho đơn mới (thêm tay và đơn Etsy nhập về), xóa. Trạng thái mặc định không xóa được; xóa trạng thái khác thì các
+   * đơn của nó chuyển sang trạng thái mặc định.
+   */
+  function statusModalHtml() {
+    if (!s.statusOpen) return `<div class="modal-back" data-close="status"></div>`;
+    const rows = ORDER_STATUSES.map((x) => {
+      const used = Number(x.used) || 0;
+      const color = statusColor(x.color);
+      if (s.statusEditId === x.id) {
+        return `
+          <li class="cat-row is-editing">
+            <form class="cat-inline-form" data-form="status-edit" data-id="${x.id}">
+              <input name="name" value="${esc(x.name)}" maxlength="150" required aria-label="Tên trạng thái" translate="no" />
+              <button class="btn primary sm" type="submit">${icon("check", 14)} Lưu</button>
+              <button class="btn ghost sm" type="button" data-action="status-edit-cancel">Hủy</button>
+            </form>
+          </li>`;
+      }
+      return `
+        <li class="cat-row status-row">
+          <input type="color" class="status-color" value="${color}" data-status-color="${x.id}" title="Đổi màu" aria-label="Màu của trạng thái" />
+          ${statusBadgeHtml({ t: x.name, color })}
+          ${x.isDefault
+            ? '<span class="status-default on">Mặc định</span>'
+            : `<button type="button" class="status-default" data-action="status-default" data-id="${x.id}" title="Đơn mới (thêm tay, nhập từ Etsy) nhận trạng thái này">Đặt mặc định</button>`}
+          <span class="cat-used muted">${used ? `${used} đơn` : "Chưa dùng"}</span>
+          <span class="cat-row-actions">
+            <button type="button" class="icon-ghost" title="Đổi tên" data-action="status-edit" data-id="${x.id}">${icon("pencil", 15)}</button>
+            <button type="button" class="icon-ghost danger" data-action="status-delete" data-id="${x.id}"
+              title="${x.isDefault ? "Trạng thái mặc định không xóa được" : "Xóa"}"${x.isDefault ? " disabled" : ""}>${icon("trash-2", 15)}</button>
+          </span>
+        </li>`;
+    }).join("");
+    const nextColor = STATUS_COLORS[ORDER_STATUSES.length % STATUS_COLORS.length];
+    return `
+      <div class="modal-back open" data-close="status">
+        <div class="modal cats-modal">
+          <h3>${icon("circle-check", 17)} Trạng thái đơn</h3>
+          <p>Tự tạo trạng thái và màu hiển thị (không lấy trạng thái từ Etsy). Đơn mới thêm tay và đơn Etsy nhập về nhận trạng thái <b>Mặc định</b>. Bấm ô màu để đổi màu.</p>
+          <form class="cat-inline-form cat-add-form" data-form="status-add">
+            <input type="color" name="color" class="status-color" value="${nextColor}" aria-label="Màu của trạng thái mới" title="Chọn màu" />
+            <input name="name" placeholder="Tên trạng thái mới, ví dụ: Đang làm" maxlength="150" required aria-label="Tên trạng thái mới" />
+            <button class="btn primary sm" type="submit">${icon("plus", 14)} Thêm</button>
+          </form>
+          <ul class="cat-list">${rows || '<li class="cat-row muted">Chưa có trạng thái nào.</li>'}</ul>
+          <div class="modal-actions">
+            <button class="btn secondary" type="button" data-action="status-close">Đóng</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
   let root = null;
   let query = new URLSearchParams();
 
@@ -1406,14 +1559,15 @@ function createRecordsPage(kind) {
       navigate(basePath, true);
       return;
     }
-    const hasFilters = Boolean(s.cats.length || s.src || s.region || s.origin || s.from || s.to);
+    const hasFilters = Boolean(s.cats.length || s.src || s.region || s.origin || s.status || s.from || s.to);
     const form = formTarget();
     const viewRec = s.viewId ? list().find((x) => x.id === s.viewId) : null;
     const etsyResult = query.get("etsy");
     if (etsyResult) {
-      toast(etsyResult === "connected" ? "Đã kết nối tài khoản Etsy" : "Kết nối Etsy không thành công");
+      const connectedShop = Number(query.get("shop")) || undefined;
+      toast(etsyResult === "connected" ? `Đã kết nối Etsy cho shop ${shopById(connectedShop)?.name || ""}`.trim() : "Kết nối Etsy không thành công");
       navigate(basePath, true);
-      openEtsy();
+      reload().then(() => openEtsy(connectedShop));
       return;
     }
     const viewParam = Number(query.get("view"));
@@ -1445,7 +1599,9 @@ function createRecordsPage(kind) {
           <div class="list-card-actions">
             ${isIncome ? `<button class="btn ghost sm etsy-btn" type="button" data-action="etsy-open">${icon("store")} Đồng bộ Etsy${store.etsyAuto?.enabled ? '<span class="etsy-auto-badge" title="Đang bật đồng bộ tự động">Tự động</span>' : ""}</button>` : ""}
             <button class="btn ghost sm" type="button" data-action="open-cats">${icon("tags")} ${isIncome ? "Nhóm sản phẩm" : "Loại chi"}</button>
-            ${isIncome ? "" : `<button class="btn ghost sm" type="button" data-action="open-scopes">${icon("map-pin")} Phạm vi</button>`}
+            ${isIncome
+              ? `<button class="btn ghost sm" type="button" data-action="open-status">${icon("circle-check")} Trạng thái</button>`
+              : `<button class="btn ghost sm" type="button" data-action="open-scopes">${icon("map-pin")} Phạm vi</button>`}
             <button class="btn ghost sm" type="button" data-action="open-cols">${icon("columns-3")} Cột hiển thị</button>
             <button class="btn ghost sm" type="button" data-action="clear-filters">${icon("rotate-ccw")} Xóa bộ lọc</button>
             <button class="btn primary sm" type="button" data-action="new">
@@ -1459,6 +1615,7 @@ function createRecordsPage(kind) {
 
       ${colsModalHtml()}
       ${catsModalHtml()}
+      ${isIncome ? statusModalHtml() : ""}
       ${etsyModalHtml()}
 
       <div class="drawer-back${s.viewId ? " open" : ""}" data-close="view">
@@ -1635,6 +1792,7 @@ function createRecordsPage(kind) {
       const which = e.target.dataset.close;
       if (which === "cols") { s.colsOpen = false; render(root); }
       else if (which === "cats") { s.catsOpen = false; s.catEditId = null; render(root); }
+      else if (which === "status") { s.statusOpen = false; s.statusEditId = null; render(root); }
       else if (which === "etsy") { s.etsy.open = false; render(root); }
       else if (which === "view") { s.viewId = null; render(root); }
       else if (which === "form") closeForm();
@@ -1661,7 +1819,7 @@ function createRecordsPage(kind) {
       case "toggle-filters": s.showFilters = !s.showFilters; render(root); break;
       case "set-filter": s[el.dataset.key] = el.dataset.value; s.page = 1; render(root); break;
       case "clear-filters":
-        Object.assign(s, { q: "", cats: [], src: "", region: "", origin: "", from: "", to: "", page: 1, pickOpen: false });
+        Object.assign(s, { q: "", cats: [], src: "", region: "", origin: "", status: "", from: "", to: "", page: 1, pickOpen: false });
         render(root);
         break;
       case "new": navigate(`${basePath}?new=1`); break;
@@ -1705,13 +1863,38 @@ function createRecordsPage(kind) {
       case "etsy-auto-run": runEtsyAuto(); break;
       case "etsy-disconnect":
         openConfirm("Ngắt kết nối tài khoản Etsy? Bạn có thể kết nối lại bất cứ lúc nào.", async () => {
-          try { await etsyDisconnect(); toast("Đã ngắt kết nối Etsy"); } catch (err) { toast(err.message); }
-          openEtsy();
+          try { await etsyDisconnect(s.etsy.shopId); toast("Đã ngắt kết nối Etsy"); } catch (err) { toast(err.message); }
+          await reload();
+          openEtsy(s.etsy.shopId);
         }, { title: "Ngắt kết nối Etsy", okLabel: "Ngắt kết nối", icon: "link" });
         break;
       case "open-cats": s.catsOpen = true; s.catsMode = "category"; s.catEditId = null; render(root); break;
       case "open-scopes": s.catsOpen = true; s.catsMode = "scope"; s.catEditId = null; render(root); break;
       case "cats-close": s.catsOpen = false; s.catEditId = null; render(root); break;
+      case "open-status": s.statusOpen = true; s.statusEditId = null; render(root); break;
+      case "status-close": s.statusOpen = false; s.statusEditId = null; render(root); break;
+      case "status-edit":
+        s.statusEditId = Number(el.dataset.id);
+        render(root);
+        root.querySelector('[data-form="status-edit"] input')?.select();
+        break;
+      case "status-edit-cancel": s.statusEditId = null; render(root); break;
+      case "status-default": {
+        const st = ORDER_STATUSES.find((x) => x.id === Number(el.dataset.id));
+        updateStatus(st.id, { isDefault: true }).then((ok) => ok && toast(`Đơn mới sẽ có trạng thái "${st.name}"`));
+        break;
+      }
+      case "status-delete": {
+        const st = ORDER_STATUSES.find((x) => x.id === Number(el.dataset.id));
+        const used = Number(st?.used) || 0;
+        openConfirm(`Xóa trạng thái "${st?.name}"?`, async () => {
+          if (await removeStatus(st.id)) toast(`Đã xóa "${st.name}"`);
+        }, {
+          title: "Xóa trạng thái",
+          note: used ? `${used} đơn đang ở trạng thái này sẽ chuyển sang trạng thái mặc định "${defaultStatus()?.name}".` : "",
+        });
+        break;
+      }
       case "cat-edit":
         s.catEditId = Number(el.dataset.id);
         render(root);
@@ -1803,6 +1986,16 @@ function createRecordsPage(kind) {
     }
     if (t.dataset.action === "ccy") { setCcy(t.value); return; }
     if (t.name === "currency" && t.closest("form.record-form")) { refreshCcyLabels(t.form, "data-ccy-label", t.value); return; }
+    if (t.dataset.etsyShop !== undefined) { openEtsy(Number(t.value)); return; }
+    if (t.dataset.action === "set-status") {
+      const id = s.viewId;
+      setIncomeStatus(id, Number(t.value)).then((ok) => ok && toast("Đã đổi trạng thái đơn"));
+      return;
+    }
+    if (t.dataset.statusColor) {
+      updateStatus(Number(t.dataset.statusColor), { color: t.value });
+      return;
+    }
     if (t.dataset.action === "set-currency") {
       const rec = list().find((x) => x.id === s.viewId);
       if (rec) commitEdit(rec, "currency", t.value);
@@ -1895,6 +2088,19 @@ function createRecordsPage(kind) {
       loadEtsyOrders();
       return;
     }
+    if (form.dataset.form === "status-add" || form.dataset.form === "status-edit") {
+      e.preventDefault();
+      const name = form.elements.name.value.trim();
+      if (!name) return;
+      if (form.dataset.form === "status-add") {
+        if (await addStatus(name, form.elements.color.value)) toast(`Đã thêm trạng thái "${name}"`);
+      } else {
+        s.statusEditId = null;
+        if (await updateStatus(Number(form.dataset.id), { name })) toast(`Đã đổi tên thành "${name}"`);
+        else render(root);
+      }
+      return;
+    }
     const catForm = form.dataset.form;
     if (catForm === "cat-add" || catForm === "cat-edit") {
       e.preventDefault();
@@ -1932,7 +2138,7 @@ function createRecordsPage(kind) {
     }
     const cost = isIncome ? costInputOf(form) : null;
     const saved = await saveRecord(kind, { ...payload, source: rec?.source || "MANUAL" }, rec?.id, s.pendingFiles);
-    if (saved && cost && (cost.amount > 0 || (rec && costOf(rec, store.expenses).items.length))) {
+    if (saved && cost && (cost.amount > 0 || (rec && costOf(rec, store.allExpenses).items.length))) {
       if (await saveCost(saved.id, cost)) await reload();
     }
     if (saved) {
@@ -1949,7 +2155,7 @@ function createRecordsPage(kind) {
 
   /** Loại tiền của ô sửa số tiền: loại tiền đã lưu của khoản (tiền xưởng / ship: của khoản chi gắn kèm). */
   function editCcy(r, field) {
-    if (field === "cost") return costOf(r, store.expenses).items[0]?.currency || store.ccy;
+    if (field === "cost") return costOf(r, store.allExpenses).items[0]?.currency || store.ccy;
     return r.currency;
   }
 
@@ -1959,7 +2165,7 @@ function createRecordsPage(kind) {
     if (field === "categoryId" && isIncome) return r.categoryId == null ? "" : catName(cats(), r.categoryId);
     if (MONEY_FIELDS.includes(field)) return r.orig[field] === 0 || r.orig[field] ? String(r.orig[field]) : "";
     if (field === "cost") {
-      const linked = costOf(r, store.expenses).items[0];
+      const linked = costOf(r, store.allExpenses).items[0];
       return linked?.orig.amountAfterTax ? String(linked.orig.amountAfterTax) : "";
     }
     if (field === "currency") return r.currency;
@@ -2039,7 +2245,7 @@ function createRecordsPage(kind) {
     if (raw === editValue(r, field)) { cancelEdit(); return; }
     if (REQUIRED_FIELDS.includes(field) && !(isIncome && field === "categoryId") && raw === "") { toast("Trường này bắt buộc, không được để trống."); cancelEdit(); return; }
     if (field === "cost") {
-      const linked = costOf(r, store.expenses).items[0];
+      const linked = costOf(r, store.allExpenses).items[0];
       const date = linked?.expenseDate || r[dateKey];
       const ok = await saveCost(r.id, {
         amount: typedMoney(raw) ?? 0,
@@ -2098,11 +2304,12 @@ function createRecordsPage(kind) {
   return {
     init() {
       s = {
-        q: "", cats: [], pickOpen: false, src: "", region: "", origin: "", from: "", to: "", page: 1, pageSize: loadPageSize(kind),
+        q: "", cats: [], pickOpen: false, src: "", region: "", origin: "", status: "", from: "", to: "", page: 1, pageSize: loadPageSize(kind),
         showFilters: false, cols: loadCols(kind), colOrder: loadColOrder(kind),
         colsOpen: false, draftCols: {}, draftOrder: [], viewId: null, costDraft: null,
         att: null, pendingFiles: [], formKey: "", catsOpen: false, catsMode: "category", catEditId: null, viewAnim: false, formAnim: false,
-        etsy: { open: false, from: "", to: "", orders: null, selected: new Set(), rates: {} },
+        statusOpen: false, statusEditId: null,
+        etsy: { open: false, shopId: null, from: "", to: "", orders: null, selected: new Set(), rates: {} },
       };
     },
     render,

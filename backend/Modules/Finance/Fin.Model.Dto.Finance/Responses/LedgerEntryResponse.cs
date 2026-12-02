@@ -2,8 +2,8 @@
 namespace Fin.Model.Dto.Finance.Responses
 {
     /// <summary>
-    /// Khoản thu / chi đầy đủ: thông tin chung, số tiền theo loại tiền đã lưu (CurrencyCode), chi tiết, số chứng từ,
-    /// thời điểm tạo / sửa / xóa.
+    /// Khoản thu / chi đầy đủ: thông tin chung, trạng thái đơn (khoản thu), số tiền theo loại tiền đã lưu (CurrencyCode),
+    /// chi tiết, số chứng từ, thời điểm tạo / sửa / xóa.
     /// </summary>
     public sealed class LedgerEntryResponse
     {
@@ -25,6 +25,8 @@ namespace Fin.Model.Dto.Finance.Responses
         public string? PaymentMethod { get; set; }
         public string? Source { get; set; }
         public long? LinkedIncomeId { get; set; }
+        public long? StatusId { get; set; }
+        public long? ShopId { get; set; }
         public string? ReferenceCode { get; set; }
         public decimal? UnitPrice { get; set; }
         public decimal? ItemTotal { get; set; }

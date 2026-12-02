@@ -1,0 +1,280 @@
+/* Component thẻ: khung thẻ, ô chỉ số (KPI) kèm nút giải thích, hộp cảnh báo, trạng thái trống, khung chờ tải. */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--shadow);
+  transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s ease;
+}
+
+.card-head {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; margin-bottom: 12px;
+}
+
+.card-head .muted { font-size: 12px; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 18px; margin-bottom: 8px; }
+
+.kpi {
+  min-height: 92px;
+  height: 100%;
+  display: flex; flex-direction: column; justify-content: space-between;
+  position: relative;
+  padding-right: 16px;
+  border-top: 3px solid transparent;
+  overflow: hidden;
+}
+
+.kpi .label {
+  color: var(--text-secondary);
+  font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none;
+}
+
+.kpi .value { font-family: var(--display); font-size: 22px; font-weight: 600; letter-spacing: -0.021em; margin-top: 8px; }
+
+.kpi .delta { font-size: 12px; font-weight: 600; margin-top: 6px; }
+
+.kpi .kpi-ico {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+.kpi-ico.green { background: var(--success-soft); color: var(--success); }
+
+.kpi-ico.red { background: var(--danger-soft); color: var(--danger); }
+
+.kpi-ico.blue { background: var(--info-soft); color: var(--info); }
+
+.kpi-ico.purple { background: #F5F3FF; color: #7C3AED; }
+
+.kpi-ico.orange { background: var(--warning-soft); color: var(--warning); }
+
+.kpi-ico.indigo { background: var(--primary-soft); color: var(--primary); }
+
+.empty { text-align: center; padding: 40px 16px; color: var(--text-secondary); }
+
+.empty strong { display: block; color: var(--text-primary); font-weight: 600; margin-bottom: 4px; }
+
+.alert-box {
+  display: flex; gap: 10px; padding: 12px 14px; border-radius: 6px;
+  border: 1px solid var(--border); background: #F8FAFC; font-size: 12px;
+}
+
+.alert-box.info { background: var(--color-accent-100); border-color: var(--color-accent-300); color: var(--color-accent-800); }
+
+.alert-box.warn { background: var(--color-warning-bg); border-color: #e8d48a; }
+
+.alert-box.ok { background: var(--color-positive-bg); border-color: #b7dcc4; }
+
+.alert-box b { display: block; margin-bottom: 2px; font-size: 13px; }
+
+.note-stack { display: flex; flex-direction: column; gap: 10px; }
+
+.tip-list { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 10px; }
+
+.tip-list li { display: flex; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+
+.tip-list i { color: var(--success); flex-shrink: 0; margin-top: 1px; }
+
+.tip-banner {
+  display: flex; justify-content: space-between; gap: 16px; align-items: center;
+  background: #EFF6FF; border: 1px solid #DBEAFE; border-radius: 10px; padding: 14px 16px;
+}
+
+.tip-copy { display: flex; gap: 12px; align-items: flex-start; }
+
+.tip-ico {
+  width: 28px; height: 28px; border-radius: 50%; background: #DBEAFE; color: var(--primary);
+  display: grid; place-items: center; flex-shrink: 0;
+}
+
+.tip-copy b { display: block; font-size: 13px; margin-bottom: 2px; }
+
+.tip-copy p { margin: 0; font-size: 12px; color: var(--text-secondary); line-height: 1.5; max-width: 760px; }
+
+.setting-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  padding: 14px 0; border-bottom: 1px solid var(--border);
+}
+
+.setting-row:last-child { border-bottom: 0; }
+
+.setting-row b { display: block; font-size: 13px; font-weight: 650; }
+
+.setting-row .muted { margin-top: 2px; }
+
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 0; font-size: 13px; }
+
+.kv span, .kv b { padding: 8px 0; border-bottom: 1px solid var(--border); }
+
+.kv span { color: var(--text-secondary); font-weight: 400; }
+
+.kv b { font-weight: 550; text-align: right; color: var(--text-primary); }
+
+.fin-box { background: #F8FAFC; border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+
+.fin-box .line { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; color: var(--text-secondary); }
+
+.fin-box .total { display: flex; justify-content: space-between; font-size: 16px; font-weight: 700; color: var(--primary); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+.fin-box .total.income-total {
+  color: #16834A;
+  background: #EAF8F0;
+  border-top-color: #C9E8D6;
+  margin: 10px -12px -12px;
+  padding: 12px;
+  border-radius: 0 0 6px 6px;
+}
+
+.fin-box .total.expense-total {
+  color: #16834A;
+  background: #EAF8F0;
+  border-top-color: #C9E8D6;
+  margin: 10px -12px -12px;
+  padding: 12px;
+  border-radius: 0 0 6px 6px;
+}
+
+.skel {
+  background: linear-gradient(90deg, #eee 25%, #f5f5f5 50%, #eee 75%);
+  background-size: 200% 100%; animation: sk 1.2s linear infinite;
+  border-radius: 6px; height: 14px;
+}
+
+@keyframes sk { to { background-position: -200% 0; } }
+
+.alert-error { background: var(--danger-soft); color: #991b1b; padding: 10px 12px; border-radius: 6px; font-size: 13px; }
+
+@media (max-width: 1200px) {
+  .kpis { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 640px) {
+  .kpis { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card.kpi:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+}
+
+/* Trạng thái trống trong bảng */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 56px 24px;
+  text-align: center;
+  color: var(--text-secondary);
+  gap: 8px;
+}
+
+.empty-state-icon {
+  width: 52px; height: 52px;
+  border-radius: 14px;
+  background: #F0F4FF;
+  display: grid; place-items: center;
+  margin-bottom: 8px;
+  color: var(--primary);
+}
+
+.empty-state-icon svg { width: 24px; height: 24px; }
+
+.empty-state strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+.empty-state p {
+  font-size: 13px;
+  max-width: 320px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.card {
+  border-color: var(--app-line);
+  border-radius: var(--app-radius);
+  box-shadow: var(--app-shadow);
+}
+
+.card { padding: 18px; }
+
+.kpis { gap: 12px; }
+
+.kpi {
+  min-height: 104px;
+  padding: 17px 18px;
+  border-top: 1px solid var(--app-line);
+}
+
+.kpi .label {
+  color: #667085;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.kpi .value { font-size: 24px; font-weight: 700; }
+
+.kpi .kpi-ico {
+  top: 16px;
+  right: 16px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.card > .table-wrap:first-child:last-child { border-radius: var(--app-radius); }
+
+@media (max-width: 640px) {
+  .card { padding: 14px; }
+}
+
+/* ---- Khoản thu / chi: 3 ô tổng theo bộ lọc, cột tỷ giá, tiền xưởng / ship */
+.kpis.kpis-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+@media (max-width: 640px) {
+  .kpis.kpis-3 { grid-template-columns: 1fr; }
+}
+
+/* ---- Nút "?" cách tính ở góc phải trên ô chỉ số và khung giải thích */
+.kpi { position: relative; }
+
+.kpi-help {
+  position: absolute; top: 8px; right: 8px; z-index: 3;
+  width: 18px; height: 18px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--app-line, #D0D5DD); background: var(--surface, #fff);
+  color: var(--text-secondary, #667085); font-size: 11px; font-weight: 700; line-height: 16px; text-align: center;
+  cursor: pointer; opacity: .75; transition: opacity .12s, color .12s, border-color .12s;
+}
+
+.kpi-help:hover, .kpi-help:focus-visible { opacity: 1; color: var(--primary); border-color: var(--primary); outline: none; }
+
+.kpi-help-pop {
+  position: fixed; z-index: 1000; width: 300px; max-width: calc(100vw - 16px);
+  padding: 12px 14px; border-radius: 10px; border: 1px solid var(--app-line, #E4E7EC);
+  background: var(--surface, #fff); color: var(--text-primary, #101828);
+  box-shadow: 0 8px 24px rgba(16, 24, 40, .14); font-size: 12.5px; line-height: 1.5;
+}
+
+.kpi-help-title { font-weight: 700; margin-bottom: 6px; }
+
+.kpi-help-pop p { margin: 0 0 4px; color: var(--text-secondary, #475467); }
+
+.kpi-help-pop p:first-of-type { color: var(--text-primary, #101828); font-weight: 600; }
+
+.kpi-help-pop p:last-child { margin-bottom: 0; }
+
+/* ---- Đầu thẻ chật (bảng / điện thoại): tiêu đề và chú giải xuống dòng thay vì đẩy thẻ rộng ra */
+.card-head { flex-wrap: wrap; min-width: 0; }

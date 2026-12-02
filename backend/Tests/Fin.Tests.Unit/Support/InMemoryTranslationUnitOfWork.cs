@@ -30,6 +30,8 @@ namespace Fin.Tests.Unit.Support
         public IAttachmentRepository AttachmentRepository => throw new NotSupportedException();
 
         public IEtsyListingStatRepository EtsyListingStatRepository => throw new NotSupportedException();
+        public IOrderStatusRepository OrderStatusRepository => throw new NotSupportedException();
+        public IShopRepository ShopRepository => throw new NotSupportedException();
 
         /// <summary>Lịch sử ghi vào danh sách AuditLogs.</summary>
         public IAuditLogRepository AuditLogRepository => this;

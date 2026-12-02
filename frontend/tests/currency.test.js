@@ -20,8 +20,8 @@ const apiRow = (o) => ({
   id: 1, date: "2026-10-12", description: "Lily", amount: 100, taxPercent: 19, amountAfterTax: 119, currencyCode: "EUR",
   unitPrice: null, itemTotal: null, discountAmount: 0, subtotal: null, shippingAmount: 0, taxAmount: 0, ...o,
 });
-/** FormData giả: get(tên) trả giá trị trong object. */
-const form = (o) => ({ get: (k) => (k in o ? o[k] : null) });
+/** FormData giả: get(tên) trả giá trị trong object, has(tên) cho biết form có ô đó không. */
+const form = (o) => ({ get: (k) => (k in o ? o[k] : null), has: (k) => k in o });
 
 test("khoản nhập bằng EUR: xem bằng EUR ra đúng số đã nhập, xem bằng USD quy theo tỷ giá ngày của khoản", () => {
   const { mapRow, money, store } = setup();

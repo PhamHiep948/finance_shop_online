@@ -18,6 +18,8 @@ namespace Fin.Service.Finance.Services
             ("date", x => x.Date),
             ("description", x => x.Description),
             ("categoryId", x => x.CategoryId),
+            ("statusId", x => x.StatusId),
+            ("shopId", x => x.ShopId),
             ("amount", x => x.Amount),
             ("taxPercent", x => x.TaxPercent),
             ("amountAfterTax", x => x.AmountAfterTax),

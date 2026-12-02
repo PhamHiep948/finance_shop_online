@@ -18,7 +18,8 @@ const DashboardPage = {
   /**
    * Vẽ trang: lọc thu / chi theo khoảng đang chọn (hôm nay / 7 ngày / tháng này) → tính tổng thu, chi, kết quả →
    * chuẩn bị số liệu 7 ngày, cơ cấu theo nhóm sản phẩm, 5 đơn lớn nhất, giao dịch gần đây → vẽ HTML theo tab → gắn
-   * sự kiện (đổi tab, khoảng ngày, mở trang) → vẽ biểu đồ cột và biểu đồ tròn bằng Chart.js.
+   * sự kiện (đổi tab, khoảng ngày, mở trang) → vẽ biểu đồ cột và biểu đồ tròn bằng Chart.js. Mọi số tiền quy từng khoản
+   * theo tỷ giá ngày / tháng của chính khoản đó rồi mới cộng, giống trang Khoản thu / chi.
    */
   render(root) {
     this.destroy();
@@ -38,12 +39,13 @@ const DashboardPage = {
 
     const inc = incomes.filter((x) => inRange(x.incomeDate, dashFrom, dashTo));
     const exp = expenses.filter((x) => inRange(x.expenseDate, dashFrom, dashTo));
-    const totalIncome = inc.reduce((s, r) => s + net(r), 0);
-    const totalExpense = exp.reduce((s, r) => s + net(r), 0);
-    const netResult = totalIncome - totalExpense;
-    const tin = inc.reduce((a, x) => a + Number(x.amount), 0);
+    const totalIncome = round2(inc.reduce((s, r) => s + toDisplay(net(r), ccy, r.incomeDate), 0));
+    const totalExpense = round2(exp.reduce((s, r) => s + toDisplay(net(r), ccy, r.expenseDate), 0));
+    const netResult = round2(totalIncome - totalExpense);
+    const shown = (x) => toDisplay(x.amount, ccy, x.incomeDate);
+    const tin = round2(inc.reduce((a, x) => a + shown(x), 0));
 
-    const channelData = groupByCat(inc, INCOME_CATEGORIES).map((c, i) => ({
+    const channelData = groupByCat(inc.map((x) => ({ ...x, amount: shown(x) })), INCOME_CATEGORIES).map((c, i) => ({
       ...c,
       color: ["#2563EB", "#059669", "#F1641E", "#7C3AED"][i % 4],
     }));
@@ -53,15 +55,16 @@ const DashboardPage = {
       d.setDate(d.getDate() - (6 - i));
       const key = localISO(d);
       const label = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
-      const income = incomes.filter((x) => x.incomeDate === key).reduce((s, x) => s + net(x), 0);
-      const expense = expenses.filter((x) => x.expenseDate === key).reduce((s, x) => s + net(x), 0);
+      const income = round2(incomes.filter((x) => x.incomeDate === key).reduce((s, x) => s + toDisplay(net(x), ccy, key), 0));
+      const expense = round2(expenses.filter((x) => x.expenseDate === key).reduce((s, x) => s + toDisplay(net(x), ccy, key), 0));
       return { label, income, expense };
     });
 
-    const topSKU = [...inc]
+    const topSKU = inc
+      .map((r) => ({ r, amount: shown(r) }))
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 5)
-      .map((r, i) => ({ rank: i + 1, name: r.description, code: r.orderCode || "—", qty: r.productQty, amount: r.amount }));
+      .map(({ r, amount }, i) => ({ rank: i + 1, name: r.description, code: r.orderCode || "—", qty: r.productQty, amount }));
 
     const recentTransactions = [
       ...incomes.map((x) => ({
@@ -87,10 +90,14 @@ const DashboardPage = {
       .slice(0, 5);
 
     const TABS = [["overview", "Tổng quan"], ["by-channel", "Theo kênh"], ["top-sku", "Top sản phẩm"]];
+    const fxNote = ccy === "EUR"
+      ? "Khoản lưu bằng USD được quy sang EUR theo tỷ giá ngày / tháng của chính khoản đó rồi mới cộng."
+      : "Khoản lưu bằng EUR được quy sang USD theo tỷ giá ngày / tháng của chính khoản đó rồi mới cộng.";
     const rangeLabel = range === "today" ? "hôm nay" : range === "7days" ? "7 ngày qua" : "tháng này";
 
-    const kpiCard = ({ label, value, sub, accent, negative }) => `
+    const kpiCard = ({ label, value, sub, accent, negative, help }) => `
       <article class="ds-kpi" style="--accent: ${accent}">
+        ${helpTipHtml(label, help)}
         <p class="ds-kpi-label">${esc(label)}</p>
         <p class="ds-kpi-value${negative ? " ds-kpi-neg" : ""}">${esc(value)}</p>
         <p class="ds-kpi-sub">${esc(sub)}</p>
@@ -101,10 +108,20 @@ const DashboardPage = {
 
     const overviewHtml = `
       <div class="ds-kpi-row">
-        ${kpiCard({ label: "Doanh thu (sau thuế)", value: money(totalIncome, ccy), sub: `${inc.length} khoản thu · ${rangeLabel}`, accent: "#2563EB" })}
-        ${kpiCard({ label: "Chi phí (sau thuế)", value: money(totalExpense, ccy), sub: `${exp.length} khoản chi · ${rangeLabel}`, accent: "#DC2626", negative: true })}
-        ${kpiCard({ label: "Lợi nhuận ròng", value: money(netResult, ccy), sub: "Doanh thu trừ chi phí", accent: "#059669", negative: netResult < 0 })}
-        ${kpiCard({ label: "Số giao dịch", value: String(inc.length + exp.length), sub: "Thu và chi trong kỳ", accent: "#7C3AED" })}
+        ${kpiCard({ label: "Doanh thu (sau thuế)", value: fmtCcy(totalIncome, ccy), sub: `${inc.length} khoản thu · ${rangeLabel}`, accent: "#2563EB", help: [
+          `Cộng số tiền sau thuế của ${inc.length} khoản thu ${rangeLabel} = ${fmtCcy(totalIncome, ccy)}.`, fxNote,
+        ] })}
+        ${kpiCard({ label: "Chi phí (sau thuế)", value: fmtCcy(totalExpense, ccy), sub: `${exp.length} khoản chi · ${rangeLabel}`, accent: "#DC2626", negative: true, help: [
+          `Cộng số tiền sau thuế của ${exp.length} khoản chi ${rangeLabel} = ${fmtCcy(totalExpense, ccy)}.`, fxNote,
+        ] })}
+        ${kpiCard({ label: "Lợi nhuận ròng", value: fmtCcy(netResult, ccy), sub: "Doanh thu trừ chi phí", accent: "#059669", negative: netResult < 0, help: [
+          "Doanh thu (sau thuế) − Chi phí (sau thuế).",
+          `= ${fmtCcy(totalIncome, ccy)} − ${fmtCcy(totalExpense, ccy)} = ${fmtCcy(netResult, ccy)}.`,
+          "Ở đây tính theo số sau thuế; trang Báo cáo tính theo số trước thuế nên hai số khác nhau.",
+        ] })}
+        ${kpiCard({ label: "Số giao dịch", value: String(inc.length + exp.length), sub: "Thu và chi trong kỳ", accent: "#7C3AED", help: [
+          "Số khoản thu + số khoản chi.", `= ${inc.length} + ${exp.length} = ${inc.length + exp.length}.`,
+        ] })}
       </div>
 
       <div class="ds-grid">
@@ -150,7 +167,7 @@ const DashboardPage = {
                   </div>
                   <div class="ds-tx-date">${esc((tx.date || "").split("-").reverse().slice(0, 2).join("/"))}</div>
                   <div class="ds-tx-amount ${tx.type}">
-                    ${tx.type === "income" ? "+" : "-"}${esc(money(tx.amount, ccy))}
+                    ${tx.type === "income" ? "+" : "-"}${esc(money(tx.amount, ccy, tx.date))}
                   </div>
                 </div>`).join("")}
             </div>
@@ -169,7 +186,7 @@ const DashboardPage = {
               <div class="ds-donut-canvas">
                 <canvas id="ds-donut"></canvas>
                 <div class="ds-donut-inner">
-                  <span class="ds-donut-val">${esc(money(tin, ccy))}</span>
+                  <span class="ds-donut-val">${esc(fmtCcy(tin, ccy))}</span>
                   <span class="ds-donut-tag">tổng</span>
                 </div>
               </div>
@@ -202,7 +219,7 @@ const DashboardPage = {
                     ${s.code !== "—" ? `<span class="ds-sku-code">${esc(s.code)}</span>` : ""}
                   </div>
                   ${s.qty ? `<span class="ds-sku-qty">${esc(s.qty)} đv</span>` : ""}
-                  <span class="ds-sku-amt">${esc(money(s.amount, ccy))}</span>
+                  <span class="ds-sku-amt">${esc(fmtCcy(s.amount, ccy))}</span>
                 </li>`).join("")}
             </ol>
           </article>
@@ -227,7 +244,7 @@ const DashboardPage = {
               <span class="ds-channel-name-lg">${esc(c.name)}</span>
               <div class="ds-channel-bar-wrap ds-channel-bar-lg">${channelBar(c)}</div>
               <span class="ds-channel-pct">${c.pct}%</span>
-              <span class="ds-sku-amt">${esc(money(tin * c.pct / 100, ccy))}</span>
+              <span class="ds-sku-amt">${esc(fmtCcy(c.amount, ccy))}</span>
             </li>`).join("")}
         </ul>
       </article>`;
@@ -259,7 +276,7 @@ const DashboardPage = {
                   <td><span style="font-weight: 500" translate="no">${esc(s.name)}</span></td>
                   <td><span class="muted">${esc(s.code)}</span></td>
                   <td class="amount">${esc(s.qty ?? "—")}</td>
-                  <td class="amount"><strong>${esc(money(s.amount, ccy))}</strong></td>
+                  <td class="amount"><strong>${esc(fmtCcy(s.amount, ccy))}</strong></td>
                 </tr>`).join("")}
             </tbody>
           </table>

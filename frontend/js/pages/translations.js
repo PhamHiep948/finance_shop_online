@@ -104,12 +104,13 @@ const TranslationsPage = {
 
   /**
    * Xóa khỏi từ điển các chữ là tên sản phẩm / dữ liệu đã lỡ gom; trả về danh sách còn lại. Chờ dữ liệu khoản tải xong,
-   * lấy thêm tên sản phẩm Etsy (chưa kết nối Etsy thì bỏ qua).
+   * lấy thêm tên sản phẩm Etsy của mọi shop đã kết nối (shop lỗi thì bỏ qua). Dùng mọi khoản, không lọc theo shop đang xem.
    */
   async withoutData(rows) {
     if (store.loading) await new Promise((done) => onStoreChange(() => done()));
-    const titles = await etsyListings().then((list) => list.map((l) => l.title), () => []);
-    const junk = trDataRows(rows, trDataKeys([...store.incomes, ...store.expenses], titles));
+    const lists = await Promise.all(SHOPS.filter((x) => x.connected).map((x) => etsyListings(x.id).catch(() => [])));
+    const titles = lists.flat().map((l) => l.title);
+    const junk = trDataRows(rows, trDataKeys([...store.allIncomes, ...store.allExpenses], titles));
     if (!junk.length) return rows;
     try {
       await api("/translations/delete", { method: "POST", body: { sources: junk.map((x) => x.source) } });

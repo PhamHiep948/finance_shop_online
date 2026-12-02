@@ -54,29 +54,39 @@ const netOf = (x) => Number(x.amountAfterTax ?? x.amount) || 0;
  * `filter` = { kind, group, cats, src }: bộ lọc dạng thô để PDF tự ghép bằng ngôn ngữ đang in; `filterLabel` là bản tiếng Việt.
  */
 function reportData({ from, to, ccy, inc, exp, filterLabel, filter }) {
-  const tin = sum(inc);
-  const tex = sum(exp);
+  const amt = (x) => rowMoney(x, x.amount, ccy);
+  const tin = round2(inc.reduce((a, x) => a + amt(x), 0));
+  const tex = round2(exp.reduce((a, x) => a + amt(x), 0));
   const days = {};
-  inc.forEach((x) => { days[x.incomeDate] = days[x.incomeDate] || { d: x.incomeDate, income: 0, expense: 0 }; days[x.incomeDate].income += x.amount; });
-  exp.forEach((x) => { days[x.expenseDate] = days[x.expenseDate] || { d: x.expenseDate, income: 0, expense: 0 }; days[x.expenseDate].expense += x.amount; });
+  inc.forEach((x) => { days[x.incomeDate] = days[x.incomeDate] || { d: x.incomeDate, income: 0, expense: 0 }; days[x.incomeDate].income += amt(x); });
+  exp.forEach((x) => { days[x.expenseDate] = days[x.expenseDate] || { d: x.expenseDate, income: 0, expense: 0 }; days[x.expenseDate].expense += amt(x); });
   return {
     from, to, ccy, inc, exp, tin, tex, filterLabel, filter,
-    profit: tin - tex,
-    averageIncome: inc.length ? tin / inc.length : 0,
-    incomeTax: inc.reduce((total, row) => total + (Number(row.taxAmount) || Number(row.amount) * (Number(row.taxPercent) || 0) / 100), 0),
-    monthly: monthlyFrom(inc, exp),
+    profit: round2(tin - tex),
+    averageIncome: inc.length ? round2(tin / inc.length) : 0,
+    incomeTax: round2(inc.reduce((a, x) => a + rowMoney(x, afterTaxOf(x), ccy) - amt(x), 0)),
+    monthly: monthlyFrom(inc, exp, amt),
     daily: Object.values(days).sort((a, b) => a.d.localeCompare(b.d)),
   };
 }
 
-/** Gom theo loại: tên, số khoản, số tiền, tỷ trọng (%), sắp giảm dần. */
-function groupCategories(list, cats) {
+/** Ngày của một khoản thu hoặc khoản chi. */
+const rowDate = (x) => x.incomeDate || x.expenseDate;
+
+/**
+ * Số USD `usd` của khoản `x` quy sang loại tiền `ccy` theo tỷ giá ngày / tháng của chính khoản đó (làm tròn 2 chữ số
+ * như trang Khoản thu / chi), để tổng trong báo cáo, Excel và PDF khớp đúng với tổng ở trang danh sách.
+ */
+const rowMoney = (x, usd, ccy) => toDisplay(usd, ccy, rowDate(x));
+
+/** Gom theo loại: tên, số khoản, số tiền (loại tiền `ccy`, quy theo tỷ giá từng khoản), tỷ trọng (%), sắp giảm dần. */
+function groupCategories(list, cats, ccy) {
   const map = {};
   list.forEach((x) => {
     const name = x.categoryId == null ? NO_GROUP : catName(cats, x.categoryId);
     map[name] = map[name] || { name, count: 0, amount: 0 };
     map[name].count += 1;
-    map[name].amount += Number(x.amount) || 0;
+    map[name].amount += rowMoney(x, Number(x.amount) || 0, ccy);
   });
   const total = Object.values(map).reduce((a, g) => a + g.amount, 0);
   return Object.values(map)
@@ -86,32 +96,35 @@ function groupCategories(list, cats) {
 
 /**
  * Top sản phẩm theo doanh thu (gộp theo tên sản phẩm). Chỉ tính khoản thu bán hàng (có mã đơn hoặc số lượng), bỏ các
- * khoản thu khác như workshop, hoàn phí.
+ * khoản thu khác như workshop, hoàn phí. Số tiền theo loại tiền `ccy`, quy theo tỷ giá từng khoản.
  */
-function topProducts(inc, limit = 10) {
+function topProducts(inc, limit = 10, ccy = "USD") {
   const map = {};
   inc.filter((x) => x.orderCode || x.productQty).forEach((x) => {
     const key = x.description;
     map[key] = map[key] || { name: key, orders: 0, qty: 0, amount: 0 };
     map[key].orders += 1;
     map[key].qty += Number(x.productQty) || 0;
-    map[key].amount += Number(x.amount) || 0;
+    map[key].amount += rowMoney(x, Number(x.amount) || 0, ccy);
   });
   return Object.values(map).sort((a, b) => b.amount - a.amount).slice(0, limit);
 }
 
-/** Tất cả giao dịch trong kỳ, sắp theo ngày. */
+/** Tất cả giao dịch trong kỳ, sắp theo ngày; số tiền theo loại tiền của báo cáo, quy theo tỷ giá từng khoản. */
 function allTransactions(r) {
   return [
-    ...r.inc.map((x) => ({ type: "Thu", date: x.incomeDate, desc: x.description, cat: x.categoryId == null ? NO_GROUP : catName(INCOME_CATEGORIES, x.categoryId), party: x.orderCode || "", ...pick3(x) })),
-    ...r.exp.map((x) => ({ type: "Chi", date: x.expenseDate, desc: x.description, cat: catName(EXPENSE_CATEGORIES, x.categoryId), party: x.recipient || "", ...pick3(x) })),
+    ...r.inc.map((x) => ({ type: "Thu", date: x.incomeDate, desc: x.description, cat: x.categoryId == null ? NO_GROUP : catName(INCOME_CATEGORIES, x.categoryId), party: x.orderCode || "", ...pick3(x, r.ccy) })),
+    ...r.exp.map((x) => ({ type: "Chi", date: x.expenseDate, desc: x.description, cat: catName(EXPENSE_CATEGORIES, x.categoryId), party: x.recipient || "", ...pick3(x, r.ccy) })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type));
 }
-/** Bộ số tiền của một khoản: trước thuế, % thuế, tiền thuế, sau thuế. */
-function pick3(x) {
-  const amount = Number(x.amount) || 0;
-  const after = netOf(x);
-  return { amount, taxPercent: Number(x.taxPercent) || 0, tax: Math.round((after - amount) * 100) / 100, after };
+/**
+ * Bộ số tiền của một khoản: trước thuế, % thuế, tiền thuế, sau thuế — theo loại tiền `ccy`, quy theo tỷ giá ngày của
+ * chính khoản đó; thuế = sau thuế − trước thuế (giống trang Khoản thu / chi).
+ */
+function pick3(x, ccy = "USD") {
+  const amount = rowMoney(x, Number(x.amount) || 0, ccy);
+  const after = rowMoney(x, netOf(x), ccy);
+  return { amount, taxPercent: Number(x.taxPercent) || 0, tax: round2(after - amount), after };
 }
 
 /** Cho trình duyệt tải file `blob` với tên `name` (tạo link tạm rồi bấm). */
@@ -263,7 +276,6 @@ async function exportReportExcel(r, opts = {}) {
   const moneyFmt = r.ccy === "EUR" ? '#,##0.00 "€";[Red]-#,##0.00 "€"' : '"$"#,##0.00;[Red]-"$"#,##0.00';
   const FMT = { money: moneyFmt, date: lang === "de" ? "dd.mm.yyyy" : "dd/mm/yyyy", int: "0", pctRaw: '0"%"' };
   const ALIGN = { date: "left", int: "center", pctRaw: "center" };
-  const v = (n) => round2(toDisplay(n, r.ccy));
   const asDate = (iso) => {
     const [y, m, d] = String(iso).split("-").map(Number);
     return new Date(Date.UTC(y, m - 1, d));
@@ -354,9 +366,9 @@ async function exportReportExcel(r, opts = {}) {
   // ---- Khoản thu
   if (want("inc")) {
     const rows = [...r.inc].sort((a, b) => a.incomeDate.localeCompare(b.incomeDate)).map((x) => {
-      const p = pick3(x);
+      const p = pick3(x, "USD");
       const vd = (n) => toDisplay(n, r.ccy, x.incomeDate);
-      const cost = costOf(x, store.expenses);
+      const cost = costOf(x, store.allExpenses);
       const costDate = cost.items[0]?.expenseDate || x.incomeDate;
       const costBefore = cost.items.length ? toDisplay(cost.before, r.ccy, costDate) : null;
       const costAfter = cost.items.length ? toDisplay(cost.total, r.ccy, costDate) : null;
@@ -369,7 +381,7 @@ async function exportReportExcel(r, opts = {}) {
         discount: vd(discountOf(x)?.value || 0), subtotal: sub != null ? vd(sub) : null, ship: vd(Number(x.shippingAmount) || 0),
         before: vd(p.amount), taxPct: p.taxPercent, tax: round2(vd(p.after) - vd(p.amount)), after: vd(p.after),
         costBefore, costTax: costBefore == null ? null : round2(costAfter - costBefore), cost: costAfter,
-        profit: vd(profitOf(x, store.expenses)), note: x.note || "",
+        profit: profitIn(x, store.allExpenses, r.ccy), note: x.note || "",
         source: t(sourceLabel(x.source)), ref: x.referenceCode || "", currency: x.currency || "",
       };
     });
@@ -379,11 +391,11 @@ async function exportReportExcel(r, opts = {}) {
   // ---- Khoản chi
   if (want("exp")) {
     const rows = [...r.exp].sort((a, b) => a.expenseDate.localeCompare(b.expenseDate)).map((x) => {
-      const p = pick3(x);
+      const p = pick3(x, r.ccy);
       return {
         date: asDate(x.expenseDate), desc: x.description, cat: t(catName(EXPENSE_CATEGORIES, x.categoryId)), payee: x.recipient || "",
         scope: t(originScopeLabel(x.originScope)), method: t(paymentMethodLabel(x.paymentMethod)),
-        before: v(p.amount), taxPct: p.taxPercent, tax: v(p.tax), after: v(p.after), note: x.note || "",
+        before: p.amount, taxPct: p.taxPercent, tax: p.tax, after: p.after, note: x.note || "",
         order: x.orderCode || "", invoice: x.invoiceId || "", source: t(sourceLabel(x.source)), currency: x.currency || "",
       };
     });
@@ -576,17 +588,17 @@ async function buildReportPdf(r, lang) {
   if (typeof Chart === "undefined") throw new Error("Chưa tải được thư viện biểu đồ.");
   const t = pdfTextFn(lang);
   const C = RC;
-  const m = (n) => money(n, r.ccy);
-  const conv = (n) => toDisplay(n, r.ccy);
+  const m = (n) => fmtCcy(n, r.ccy);
+  const conv = (n) => round2(n);
   const logo = await imageDataUrl("assets/mina-store-logo.jpg");
   const title = t("title");
   const shopName = t("shopName").trim();
   const tagline = t("tagline").trim();
   const [shopFirst, ...shopRest] = shopName.split(/\s+/);
   const groupName = (name) => (name === NO_GROUP ? t("noGroup") : name);
-  const incCats = groupCategories(r.inc, INCOME_CATEGORIES).map((c) => ({ ...c, name: groupName(c.name) }));
-  const expCats = groupCategories(r.exp, EXPENSE_CATEGORIES);
-  const products = topProducts(r.inc);
+  const incCats = groupCategories(r.inc, INCOME_CATEGORIES, r.ccy).map((c) => ({ ...c, name: groupName(c.name) }));
+  const expCats = groupCategories(r.exp, EXPENSE_CATEGORIES, r.ccy);
+  const products = topProducts(r.inc, 10, r.ccy);
   const period = r.from || r.to ? `${dmy(r.from) || "…"} – ${dmy(r.to) || "…"}` : t("allPeriods");
   const exportedAt = new Date().toLocaleString(lang === "de" ? "de-DE" : "vi-VN",
     { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });

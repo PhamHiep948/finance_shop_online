@@ -23,5 +23,9 @@ namespace Fin.Infrastructure.Finance.Interfaces
         ITranslationRepository TranslationRepository { get; }
 
         IEtsyListingStatRepository EtsyListingStatRepository { get; }
+
+        IOrderStatusRepository OrderStatusRepository { get; }
+
+        IShopRepository ShopRepository { get; }
     }
 }

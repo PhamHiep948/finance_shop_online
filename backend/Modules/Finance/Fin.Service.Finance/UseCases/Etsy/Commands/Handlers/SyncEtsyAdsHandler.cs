@@ -1,5 +1,6 @@
 // Handler xử lý: cập nhật khoản chi quảng cáo theo Etsy cho mọi tháng mà khoảng ngày chạm tới (khoảng ngược thì tự đảo).
 using System.Globalization;
+using Fin.Infrastructure.Shared.ErrorCodes;
 using Fin.Infrastructure.Shared.Wrappers;
 using Fin.Model.Dto.Finance.Responses;
 using Fin.Service.Finance.Constants;
@@ -14,15 +15,17 @@ namespace Fin.Service.Finance.UseCases.Etsy.Commands.Handlers
     public sealed class SyncEtsyAdsHandler : IRequestHandler<SyncEtsyAdsCommand, Response<EtsyAdsSyncResponse>>
     {
         private readonly EtsyAdsImporter _importer;
+        private readonly EtsyShopAccess _shops;
 
         /// <summary>Nhận các phụ thuộc từ DI.</summary>
-        public SyncEtsyAdsHandler(EtsyAdsImporter importer)
+        public SyncEtsyAdsHandler(EtsyAdsImporter importer, EtsyShopAccess shops)
         {
             _importer = importer;
+            _shops = shops;
         }
 
         /// <summary>
-        /// Cập nhật khoản chi quảng cáo theo Etsy cho mọi tháng mà khoảng ngày chạm tới (khoảng ngược thì tự đảo).
+        /// Cập nhật khoản chi quảng cáo của shop theo Etsy cho mọi tháng mà khoảng ngày chạm tới (khoảng ngược thì tự đảo).
         /// </summary>
         public async Task<Response<EtsyAdsSyncResponse>> Handle(SyncEtsyAdsCommand request, CancellationToken cancellationToken)
         {
@@ -32,7 +35,11 @@ namespace Fin.Service.Finance.UseCases.Etsy.Commands.Handlers
             {
                 (from, to) = (to, from);
             }
-            var result = await _importer.SyncAsync(new DateOnly(from.Year, from.Month, 1), new DateOnly(to.Year, to.Month, 1),
+            if (!await _shops.ExistsAsync(request.ShopId, cancellationToken))
+            {
+                return Response<EtsyAdsSyncResponse>.Fail(ErrorCodeEnum.SHP_ERR_001);
+            }
+            var result = await _importer.SyncAsync(request.ShopId, new DateOnly(from.Year, from.Month, 1), new DateOnly(to.Year, to.Month, 1),
                 "Cập nhật phí quảng cáo từ Etsy", cancellationToken);
             return Response<EtsyAdsSyncResponse>.Ok(result);
         }

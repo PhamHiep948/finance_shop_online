@@ -59,11 +59,11 @@ const I18N_BUILTIN_NAMES = new Set([
 ]);
 
 /**
- * Tên người dùng tự thêm (nhóm sản phẩm, loại chi, phạm vi, nhóm báo cáo): tạm thời không dịch, không gom.
+ * Tên người dùng tự thêm (nhóm sản phẩm, loại chi, phạm vi, nhóm báo cáo, trạng thái đơn, shop): tạm thời không dịch, không gom.
  * Tên hiện ở rất nhiều chỗ (bảng, ô chọn, biểu đồ…) nên so theo danh sách thay vì đánh dấu từng chỗ.
  */
 function i18nIsUserName(norm) {
-  i18n.userNames = i18n.userNames || new Set([INCOME_CATEGORIES, EXPENSE_CATEGORIES, SCOPES, CATEGORY_GROUPS]
+  i18n.userNames = i18n.userNames || new Set([INCOME_CATEGORIES, EXPENSE_CATEGORIES, SCOPES, CATEGORY_GROUPS, ORDER_STATUSES, SHOPS]
     .flatMap((list) => list.map((c) => i18nNormalize(c.name)))
     .filter((name) => !I18N_BUILTIN_NAMES.has(name)));
   return i18n.userNames.has(norm);

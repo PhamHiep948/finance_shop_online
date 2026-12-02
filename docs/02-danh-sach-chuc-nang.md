@@ -14,6 +14,7 @@
 | F10 | Lịch sử chỉnh sửa | `#/history` | Có |
 | F11 | Thùng rác (30 ngày) | `#/trash` | Có |
 | F12 | Khóa sổ theo quý / tháng | toàn ứng dụng | Có |
+| F13 | Nhiều shop (key Etsy riêng từng shop, xem theo shop) | ô chọn shop + hộp "Quản lý shop" trên thanh trên cùng | Có |
 
 ## F01 Tổng quan
 
@@ -23,12 +24,13 @@ Doanh thu, chi phí, lợi nhuận và số giao dịch trong 7 ngày qua; biể
 
 - Bảng nhiều cột, **chọn cột hiển thị** và thứ tự cột (lưu trên trình duyệt).
 - 3 ô tổng **theo đúng bộ lọc đang chọn**: số đơn / số khoản, tổng trước thuế, tổng sau thuế.
-- Bộ lọc: thời gian (gõ `dd/mm/yyyy` hoặc chọn lịch), **chọn nhiều nhóm sản phẩm / loại chi cùng lúc** (tick từng loại hoặc tick cả một nhóm loại đã lưu — dùng chung với trang Báo cáo; lưu được các loại đang tick thành nhóm mới ngay trong bộ lọc), nguồn (nhập tay / Etsy / từ khoản thu), khu vực (trong / ngoài EU) hoặc phạm vi.
-- Mở từ trang Báo cáo (tab mới) thì nhận sẵn bộ lọc qua địa chỉ: `#/incomes?from=yyyy-mm-dd&to=yyyy-mm-dd&cats=1,23&src=ETSY` (`cats=none` = chưa phân nhóm; còn có `region`, `origin`, `q`).
+- Bộ lọc: thời gian (gõ `dd/mm/yyyy` hoặc chọn lịch), **chọn nhiều nhóm sản phẩm / loại chi cùng lúc** (tick từng loại hoặc tick cả một nhóm loại đã lưu — dùng chung với trang Báo cáo; lưu được các loại đang tick thành nhóm mới ngay trong bộ lọc), nguồn (nhập tay / Etsy / từ khoản thu), khu vực (trong / ngoài EU), trạng thái đơn hoặc phạm vi.
+- Mở từ trang Báo cáo (tab mới) thì nhận sẵn bộ lọc qua địa chỉ: `#/incomes?from=yyyy-mm-dd&to=yyyy-mm-dd&cats=1,23&src=ETSY` (`cats=none` = chưa phân nhóm; còn có `region`, `origin`, `status`, `q`).
 - Tìm kiếm: tên sản phẩm, mã đơn, **ID hóa đơn tiền xưởng / ship** (khoản thu); nội dung, bên nhận, ID hóa đơn, mã đơn (khoản chi).
 - Bấm vào dòng → **panel chi tiết**; nhấp đúp vào từng trường trong panel để sửa nhanh; nút Sửa mở form đầy đủ, Hủy / Cập nhật quay lại chi tiết.
 - Cột **Tỷ giá** (tỷ giá tháng của khoản, `*` khi chưa nhập) và cột **Tiền xưởng / Tiền ship**.
 - Mã đơn Etsy là link mở đơn trong Shop Manager của Etsy.
+- **Trạng thái đơn** (khoản thu): người dùng tự tạo ở nút **Trạng thái** (tên + màu nhãn, bấm ô màu là đổi màu ngay), chọn một trạng thái **Mặc định**. Đơn thêm tay không chọn trạng thái và đơn Etsy nhập về (tay hoặc tự động) nhận trạng thái mặc định — không lấy trạng thái của Etsy. Đổi trạng thái của từng đơn trong panel chi tiết hoặc trong form; lọc theo trạng thái ở hàng bộ lọc. Lần chạy migration đầu tạo sẵn: Chờ xử lý, Đang làm, Đã gửi hàng, Hoàn thành (mặc định); các khoản thu cũ nhận trạng thái mặc định.
 
 ## F04 Tiền xưởng / tiền ship
 
@@ -45,10 +47,20 @@ Nhập số tiền đã trả, % thuế trong số tiền, ID hóa đơn, ngày 
 
 ## F07 Đồng bộ Etsy
 
-- Kết nối tài khoản Etsy bằng OAuth (PKCE); tự tìm Shop ID.
+- Chọn shop ở đầu hộp "Đồng bộ Etsy" (mặc định là shop đang xem ở thanh trên cùng); đơn nhập vào thuộc shop đó.
+- Kết nối tài khoản Etsy của từng shop bằng OAuth (PKCE); tự tìm Shop ID.
 - Lấy đơn đã thanh toán trong khoảng ngày (tối đa 1 năm / lần), xem trước, chọn đơn rồi nhập.
-- **Tự động đồng bộ**: bật / tắt, chu kỳ 15 phút · 30 phút · 1 giờ · 6 giờ · 1 ngày; mỗi lần lấy đơn 14 ngày gần nhất; nút "Đồng bộ ngay".
-- Đơn Etsy nhập vào là dữ liệu gốc: chỉ xem / xóa, không sửa (trừ tiền xưởng / ship).
+- **Tự động đồng bộ**: bật / tắt, chu kỳ 15 phút · 30 phút · 1 giờ · 6 giờ · 1 ngày; mỗi lần lấy đơn 14 ngày gần nhất của **mọi shop đã kết nối**; nút "Đồng bộ ngay".
+- Đơn Etsy nhập vào là dữ liệu gốc: chỉ xem / xóa, không sửa (trừ nhóm sản phẩm, trạng thái đơn, số tiền, loại tiền và tiền xưởng / ship).
+- Đơn nhập về nhận **trạng thái mặc định** người dùng đã chọn (không lấy trạng thái từ Etsy).
+
+## F13 Nhiều shop
+
+- **Quản lý shop** (nút bánh răng cạnh ô chọn shop, hoặc "Thêm shop" khi chưa có shop nào): thêm shop (tên, màu nhãn, Keystring, Shared Secret, mã shop Etsy nếu muốn tự điền), đổi tên / màu, thay key, **Kết nối Etsy** / **Ngắt kết nối** từng shop, xóa shop không còn khoản nào. Key chỉ hiện 4 ký tự cuối; ô key để trống khi sửa là giữ key cũ.
+- **Ô chọn shop** trên thanh trên cùng: Tất cả shop / từng shop / Không thuộc shop. Tổng quan, Báo cáo (và file Excel / PDF xuất ra), Khoản thu, Khoản chi chỉ tính khoản của shop đang chọn; lựa chọn được nhớ trên trình duyệt.
+- Khoản thu / chi có nhãn shop (khi có từ 2 shop) và ô **Shop** trong form (mặc định là shop đang xem); đơn và phí quảng cáo Etsy giữ shop đã đồng bộ.
+- Trang **Sản phẩm & Quảng cáo** xem từng shop (ô chọn shop đầu trang).
+- Nâng cấp từ bản một shop: key / token cũ tự chuyển sang shop đầu tiên ("Shop Etsy" nếu chưa có shop), dữ liệu Etsy cũ được gán cho shop đó khi chạy migration.
 
 ## F08 Tỷ giá
 
@@ -61,6 +73,7 @@ Lọc theo thời gian, loại giao dịch, nguồn, **chọn nhiều loại thu
 - **Excel tùy chọn** (nút duy nhất để xuất Excel): file chỉ gồm 2 sheet **Khoản thu** và **Khoản chi**. Chọn khoảng ngày (gõ hoặc chọn nhanh), sheet cần xuất và cột của từng sheet; dòng tổng cộng tự theo các cột đã chọn. Cuối cửa sổ có 2 nút **Excel (VI)** (file tiếng Việt) và **Excel (DE)** (file tiếng Đức). Lựa chọn được nhớ cho lần sau; các bộ lọc khác lấy theo trang Báo cáo.
   - File tiếng Đức: tên sheet, tiêu đề, tên cột, dòng tổng, khu vực / phương thức / nguồn và tên loại có sẵn được dịch (ưu tiên bản dịch ở trang Bản dịch, chưa có thì dùng bản dịch có sẵn); dữ liệu người dùng (tên sản phẩm, nội dung, ghi chú, tên nhóm tự đặt) giữ nguyên. Ngày dạng `dd.mm.yyyy`, tên file thêm `.de.xlsx`.
 - **Bấm số liệu để xem chi tiết**: bấm ô tổng (doanh thu, lợi nhuận, chi phí…), dòng chú thích cơ cấu doanh mục / chi phí, hoặc tên sản phẩm bán chạy → mở tab mới tới Khoản thu / Khoản chi với đúng khoảng ngày, nguồn và loại / nhóm đang chọn. Ô liên quan cả thu lẫn chi (lợi nhuận ròng, số giao dịch khi xem "Tất cả") mở trang **Thu & chi** (`#/ledger`) ở tab mới: 2 tab con Khoản thu / Khoản chi dùng chung bộ lọc (trình duyệt chỉ cho mở 1 tab mỗi lần bấm nên không mở 2 tab riêng); trong ô có nút mở riêng từng trang.
+- **Nút "?" cách tính**: góc phải trên mỗi ô chỉ số (trang Báo cáo, Khoản thu, Khoản chi, Tổng quan) có nút "?"; bấm vào hiện công thức và phép tính với chính số đang hiện (ví dụ Lợi nhuận ròng = Tổng doanh thu − Chi phí vận hành = …), kèm cách quy đổi tiền. Bấm ra ngoài hoặc Esc để đóng; bấm "?" không mở tab chi tiết.
 
 ## Bản dịch (`#/translations`)
 

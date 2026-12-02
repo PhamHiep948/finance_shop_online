@@ -4,7 +4,7 @@ using System.ComponentModel;
 namespace Fin.Infrastructure.Shared.ErrorCodes
 {
     /// <summary>
-    /// Mã lỗi nghiệp vụ. Tiền tố cho biết nhóm: COM chung, CAT danh mục, GRP nhóm báo cáo, LED khoản thu / chi,
+    /// Mã lỗi nghiệp vụ. Tiền tố cho biết nhóm: COM chung, CAT danh mục, GRP nhóm báo cáo, STS trạng thái đơn, SHP shop, LED khoản thu / chi,
     /// ATT chứng từ, TRS thùng rác, FX tỷ giá, ETS Etsy. Description là câu hiện cho người dùng.
     /// </summary>
     public enum ErrorCodeEnum
@@ -34,6 +34,24 @@ namespace Fin.Infrastructure.Shared.ErrorCodes
         GRP_ERR_001,
         [Description("Nhóm này đã tồn tại.")]
         GRP_ERR_002,
+        #endregion
+
+        #region Order status
+        [Description("Không tìm thấy trạng thái đơn.")]
+        STS_ERR_001,
+        [Description("Trạng thái này đã tồn tại.")]
+        STS_ERR_002,
+        [Description("Không xóa được trạng thái mặc định.")]
+        STS_ERR_003,
+        #endregion
+
+        #region Shop
+        [Description("Không tìm thấy shop.")]
+        SHP_ERR_001,
+        [Description("Shop này đã tồn tại.")]
+        SHP_ERR_002,
+        [Description("Shop đang có khoản thu / chi, không xóa được.")]
+        SHP_ERR_003,
         #endregion
 
         #region Ledger entry

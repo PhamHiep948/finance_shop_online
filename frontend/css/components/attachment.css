@@ -1,0 +1,134 @@
+/* Component chứng từ đính kèm: vùng kéo thả, danh sách chờ tải, lưới ảnh / file. */
+
+.file-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+
+.file-row:last-of-type { border-bottom: 0; }
+
+.file-ico {
+  width: 32px; height: 32px; border-radius: 8px; background: #F3F5F7; color: #64748B;
+  display: grid; place-items: center; flex-shrink: 0;
+}
+
+.file-meta { min-width: 0; }
+
+.file-meta b { display: block; font-size: 12px; font-weight: 650; }
+
+.file-meta small { color: var(--text-secondary); font-size: 11px; }
+
+.receipt {
+  margin-top: 8px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden;
+}
+
+.receipt img { width: 100%; height: 148px; object-fit: cover; background: #efeae2; }
+
+.receipt .fn { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; font-size: 11px; }
+
+.upload { border: 1px dashed var(--border); border-radius: 6px; padding: 28px 16px; text-align: center; color: var(--text-secondary); background: #fafafa; }
+
+.attach-drop {
+  display: block;
+  border: 1.5px dashed var(--border-input);
+  border-radius: 8px;
+  background: #FAFBFC;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s;
+  overflow: hidden;
+}
+
+.attach-drop:hover { border-color: var(--primary); background: var(--primary-soft); }
+
+.attach-input { display: none; }
+
+.attach-drop-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 20px 16px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.attach-drop-inner svg { width: 24px; height: 24px; color: #9CA3AF; margin-bottom: 2px; }
+
+.attach-drop-inner b { color: var(--primary); font-weight: 600; }
+
+.attach-drop-inner small { font-size: 11px; }
+
+.attach-box {
+  margin-top: 14px; padding: 14px 16px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface, #fff);
+}
+
+.attach-box-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+
+.attach-box-head .form-section-title { display: flex; align-items: center; gap: 6px; }
+
+.attach-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .04em; margin: 0; }
+
+.attach-note { font-size: 12px; color: var(--text-secondary); margin: 0 0 10px; }
+
+.attach-drop {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 18px; border: 1.5px dashed var(--border-input); border-radius: 8px;
+  color: var(--text-secondary); font-size: 13px; cursor: pointer; transition: border-color .15s, background .15s;
+}
+
+.attach-drop b { color: var(--primary); }
+
+.attach-drop:hover, .attach-drop.is-dragover,
+.attach-box-detail.is-dragover { border-color: var(--primary); background: var(--primary-soft); }
+
+.attach-pending { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+
+.attach-pending:empty { display: none; }
+
+.attach-pending li {
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px;
+  border: 1px solid var(--border); border-radius: 6px; font-size: 12.5px; color: var(--text-primary);
+}
+
+.attach-pending li svg { flex-shrink: 0; color: var(--primary); }
+
+.attach-pending-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.attach-pending .icon-ghost { width: 26px; height: 26px; }
+
+.attach-box-detail { margin-top: 16px; border-style: solid; transition: border-color .15s, background .15s; }
+
+.attach-upload-btn { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+
+.attach-empty {
+  display: flex; align-items: center; justify-content: center; gap: 8px; padding: 18px 12px;
+  border: 1.5px dashed var(--border); border-radius: 8px; color: var(--text-secondary); font-size: 12.5px; text-align: center;
+}
+
+.attach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+
+.attach-card {
+  display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px;
+  overflow: hidden; background: var(--surface, #fff); min-width: 0;
+}
+
+.attach-thumb {
+  display: grid; place-items: center; height: 96px; background: #F4F6FB; overflow: hidden; text-decoration: none;
+}
+
+.attach-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+.attach-ext {
+  padding: 6px 10px; border-radius: 6px; background: var(--primary-soft); color: var(--primary);
+  font-weight: 700; font-size: 13px; letter-spacing: .04em;
+}
+
+.attach-meta { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 2px; font-size: 11.5px; min-width: 0; }
+
+.attach-name { font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+
+.attach-actions { display: flex; justify-content: flex-end; gap: 2px; padding: 2px 6px 6px; }
+
+.attach-actions .icon-ghost { width: 28px; height: 28px; }
+
+/* Chứng từ của khoản thu hiện kèm trong panel khoản chi tiền xưởng / tiền ship */
+.attach-linked-head { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--border); }

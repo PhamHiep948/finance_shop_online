@@ -28,7 +28,9 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
         /// <summary>
         /// Thêm khoản thu / chi.
         /// Luồng: kiểm tra danh mục (khoản thu được để trống nhóm sản phẩm, khoản chi bắt buộc có loại chi đúng loại) → kiểm
-        /// tra khóa sổ theo ngày → chép dữ liệu form vào entity → thêm, lưu và ghi lịch sử trong một transaction.
+        /// tra khóa sổ theo ngày → khoản thu nhận trạng thái đơn đã chọn, không chọn thì trạng thái mặc định (khoản chi không
+        /// có trạng thái) → shop đã chọn phải tồn tại (để trống = không thuộc shop nào) → chép dữ liệu form vào entity →
+        /// thêm, lưu và ghi lịch sử trong một transaction.
         /// </summary>
         public async Task<Response<LedgerEntryResponse>> Handle(CreateLedgerEntryCommand request, CancellationToken cancellationToken)
         {
@@ -44,7 +46,22 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
                 return Response<LedgerEntryResponse>.Fail(ErrorCodeEnum.COM_ERR_001, locked);
             }
 
-            var entry = new LedgerEntry { Kind = request.Kind };
+            long? statusId = null;
+            if (request.Kind == LedgerKinds.Income)
+            {
+                statusId = payload.StatusId ?? await _unitOfWork.OrderStatusRepository.GetDefaultIdAsync(cancellationToken);
+                if (statusId is { } id && !await _unitOfWork.OrderStatusRepository.ExistsAsync(id, cancellationToken))
+                {
+                    return Response<LedgerEntryResponse>.Fail(ErrorCodeEnum.STS_ERR_001);
+                }
+            }
+
+            if (payload.ShopId is { } shopId && !await _unitOfWork.ShopRepository.ExistsAsync(shopId, cancellationToken))
+            {
+                return Response<LedgerEntryResponse>.Fail(ErrorCodeEnum.SHP_ERR_001);
+            }
+
+            var entry = new LedgerEntry { Kind = request.Kind, StatusId = statusId, ShopId = payload.ShopId };
             LedgerEntryAssembler.Apply(entry, payload);
 
             var created = await _unitOfWork.ExecuteInTransactionAsync(async () =>

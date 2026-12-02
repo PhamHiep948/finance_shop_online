@@ -27,8 +27,14 @@ finance_shop_etsy/
 │   ├── Migrations/Fin.Migration/          # Chương trình tạo / nâng cấp database + nạp dữ liệu mặc định
 │   └── Tests/Fin.Tests.Unit/              # xUnit: quy tắc nghiệp vụ
 ├── frontend/                              # Giao diện HTML / CSS / JS thuần (không cần build)
-│   ├── index.html
-│   ├── css/style.css
+│   ├── index.html                         # nạp các file CSS theo đúng thứ tự dưới đây
+│   ├── css/                               # chia theo component; thứ tự nạp: base → layout → components → pages → themes
+│   │   ├── base/                          # tokens (biến + quy ước mốc màn hình) · reset (thẻ HTML) · utilities
+│   │   ├── layout/shell.css               # khung app: thanh bên, thanh trên cùng, vùng làm việc
+│   │   ├── components/                    # button · form · table · badge · card · tabs · toolbar · modal · drawer
+│   │   │                                  # attachment · toast · shop — dùng chung cho mọi trang
+│   │   ├── pages/                         # dashboard · records · reports · fx · etsy-stats · history · trash · translations
+│   │   └── themes/dark.css                # giao diện tối, nạp cuối cùng
 │   └── js/
 │       ├── api.js                         # gọi API, tự lấy "data" trong Response<T>
 │       ├── store.js · format.js · icons.js · app.js
@@ -62,3 +68,10 @@ flowchart TD
 - `Domain` không biết EF, HTTP hay MySQL.
 - `BuildingBlocks` không tham chiếu `Modules`.
 - Chỉ `Fin.Migration` được tạo / sửa bảng; API không tự migrate khi khởi động.
+
+## Quy tắc CSS giao diện
+
+- Mỗi component một file trong `frontend/css/components/`; luật chỉ dùng cho một trang để ở `frontend/css/pages/`. Thêm file mới thì thêm thẻ `<link>` vào `index.html` đúng nhóm (thứ tự nạp quyết định luật nào thắng).
+- Mốc màn hình cố định (chỉ dùng `max-width` với các số này): **1200px** laptop nhỏ · **900px** máy tính bảng · **640px** điện thoại · **480px** điện thoại nhỏ. Trên 1200px là bố cục đầy đủ.
+- Chống vỡ khung: không có thanh cuộn ngang cả trang ở mọi cỡ từ 360px đến 1920px; bảng rộng cuộn ngang trong khung của nó; phần tử con của flex / grid có `min-width: 0`; chữ dài xuống dòng hoặc cắt "…".
+- Giao diện tối viết trong `themes/dark.css` với tiền tố `html[data-theme="dark"]`.
