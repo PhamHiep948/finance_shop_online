@@ -110,6 +110,13 @@ namespace Fin.Infrastructure.Finance.Repositories
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.OriginScope, (string?)null), cancellationToken);
         }
 
+        /// <summary>Số khoản chi đã đánh dấu "Đã kiểm tra" (đang khóa) đang dùng phạm vi này, kể cả trong thùng rác.</summary>
+        public async Task<int> CountCheckedScopeAsync(long scopeId, CancellationToken cancellationToken)
+        {
+            var scope = scopeId.ToString(CultureInfo.InvariantCulture);
+            return await _dbContext.LedgerEntries.AsNoTracking().CountAsync(x => x.OriginScope == scope && x.CheckedAt != null, cancellationToken);
+        }
+
         /// <summary>Đánh dấu thêm mới (lưu khi commit).</summary>
         public void Add(Category category) => _dbContext.Categories.Add(category);
 

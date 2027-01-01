@@ -334,6 +334,39 @@
 
 .cost-form-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 12.5px; }
 
+.cost-checked-note {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 10px 12px; border-radius: 8px;
+  background: var(--color-positive-bg); color: var(--color-positive); font-size: 12.5px;
+}
+
+.cost-checked-note > span { flex: 1 1 240px; min-width: 0; }
+
+.cost-checked-note svg { flex: none; }
+
+.cost-checked-note .dr-link { margin-left: auto; }
+
+/* ---- Khoản chi: mục "Kiểm tra" trong panel chi tiết */
+.check-list {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px;
+  margin: 0; padding: 0; list-style: none; font-size: 13px;
+}
+
+.check-item { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+.check-item svg { flex: none; }
+
+.check-item.is-ok { color: var(--text-primary); }
+
+.check-item.is-ok svg { color: var(--color-positive); }
+
+.check-item.is-missing { color: var(--color-critical); font-weight: 600; }
+
+.check-item-note { font-size: 11px; font-weight: 500; opacity: .8; }
+
+.check-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 12.5px; }
+
+.check-foot .btn { flex: none; }
+
 /* ---- Khoản thu / chi: hàng bộ lọc (cùng kiểu trang Báo cáo) */
 .record-filters {
   display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px;
@@ -390,6 +423,10 @@
 }
 
 @media (max-width: 640px) {
+  .check-list { grid-template-columns: minmax(0, 1fr); }
+
+  .check-foot { flex-direction: column; align-items: stretch; }
+
   .list-card-head { padding: 14px; gap: 10px; }
   .list-card-left { flex-basis: 100%; }
   .list-card-left .list-search { flex: 1 1 200px; }

@@ -305,6 +305,10 @@ namespace Fin.Infrastructure.Finance.Migrations
                         .HasColumnType("bigint unsigned")
                         .HasColumnName("category_id");
 
+                    b.Property<DateTime?>("CheckedAt")
+                        .HasColumnType("datetime")
+                        .HasColumnName("checked_at");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime")

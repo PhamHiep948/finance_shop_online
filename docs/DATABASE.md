@@ -33,6 +33,7 @@ erDiagram
         varchar20 source "ETSY | LINKED | null"
         bigint_unsigned linked_income_id "khoản thu sở hữu tiền xưởng / ship"
         bigint_unsigned status_id FK "trạng thái đơn, chỉ khoản thu"
+        datetime checked_at "lúc đánh dấu đã kiểm tra, chỉ khoản chi"
         bigint_unsigned shop_id FK "shop của khoản, null = không thuộc shop"
         json details
         datetime created_at
@@ -105,6 +106,7 @@ Key app Etsy và token đăng nhập của từng shop **không** nằm trong da
 | `AddTranslationPages` | Thêm cột `pages` (varchar 500, được trống) vào bảng `translations`: các trang web đã hiện chữ cần dịch |
 | `AddOrderStatuses` | Bảng `order_statuses` và cột `ledger_entries.status_id`; lần chạy đầu tạo sẵn 4 trạng thái, khoản thu cũ nhận trạng thái mặc định |
 | `AddShops` | Bảng `shops`, cột `shop_id` của `ledger_entries` và `etsy_listing_daily`; dữ liệu Etsy cũ (đơn, phí quảng cáo, lượt xem, tiền xưởng / ship của đơn) được gán cho shop đầu tiên ("Shop Etsy" nếu chưa có shop) |
+| `AddExpenseCheck` | Thêm cột `checked_at` (datetime, được trống) vào `ledger_entries`: khoản chi đã kiểm tra và đang khóa |
 
 ### Chạy (tạo mới hoặc nâng cấp)
 

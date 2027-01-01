@@ -67,10 +67,13 @@ function splitPaid(paid, pct) {
 /**
  * HTML các ô nhập tiền xưởng / tiền ship của khoản thu (dùng trong form thêm / sửa và trong panel chi tiết).
  * Số đã trả hiện đúng số và loại tiền đã lưu; khoản mới mặc định theo loại tiền đang xem.
+ * Khoản chi gắn với khoản thu đã kiểm tra (đang khóa) thì chỉ hiện ghi chú, không có ô nhập nào, nên costInputOf
+ * trả null và form không lưu lại tiền xưởng / ship.
  */
 function costFieldsHtml(rec) {
   const inEu = rec?.saleRegion === "IN_EU";
   const linked = rec?.id ? costOf(rec, store.allExpenses).items[0] : null;
+  if (linked?.checkedAt) return checkedCostNoteHtml(linked);
   const date = linked?.expenseDate || rec?.incomeDate || store.lock.today;
   const ccy = linked?.currency || store.ccy;
   const paid = linked ? linked.orig.amountAfterTax : "";
@@ -94,6 +97,16 @@ function costFieldsHtml(rec) {
     drInput("hash", "ID hóa đơn", `<input name="costInvoiceId" value="${esc(linked?.invoiceId || "")}" placeholder="Mã hóa đơn xưởng / mã vận đơn" />`),
     drInput("calendar", "Ngày chi", `<input name="costDate" type="date" value="${esc(date)}" />`),
   ].join("");
+}
+
+/** Ghi chú thay cho các ô tiền xưởng / ship khi khoản chi gắn với khoản thu đã kiểm tra: phải bỏ kiểm tra ở trang Khoản chi mới sửa được. */
+function checkedCostNoteHtml(linked) {
+  return `
+    <div class="cost-checked-note">
+      ${icon("lock", 14)}
+      <span>Khoản chi <span translate="no">EXP-${esc(String(linked.id).padStart(3, "0"))}</span> đã kiểm tra nên đang khóa. Muốn sửa tiền xưởng / ship, bấm "Bỏ kiểm tra" ở trang Khoản chi.</span>
+      <a class="dr-link" href="#/expenses?view=${esc(linked.id)}">Mở khoản chi</a>
+    </div>`;
 }
 
 /** Cập nhật ô trước thuế / tiền thuế (chỉ đọc) khi gõ số đã trả hoặc % thuế. */
@@ -502,14 +515,16 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
   const ship = Number(rec.shippingAmount) || 0;
   const code = isIncome ? rec.orderCode || rec.referenceCode || `IN-${String(rec.id).padStart(3, "0")}` : `EXP-${String(rec.id).padStart(3, "0")}`;
   const when = (v) => (v ? new Date(v).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
-  const lockedTitle = locked ? ` title="${esc(lockMessage(date))}" disabled` : "";
+  const checked = !isIncome && Boolean(rec.checkedAt);
+  const frozen = locked || checked;
+  const lockedTitle = locked ? ` title="${esc(lockMessage(date))}" disabled` : checked ? ` title="${esc(CHECKED_READONLY)}" disabled` : "";
   const fromEtsy = isEtsyLocked(rec);
-  const editTitle = locked ? lockedTitle : fromEtsy ? ` title="${esc(ETSY_READONLY)}" disabled` : "";
+  const editTitle = frozen ? lockedTitle : fromEtsy ? ` title="${esc(ETSY_READONLY)}" disabled` : "";
 
-  const canEdit = !locked && !fromEtsy;
+  const canEdit = !frozen && !fromEtsy;
   const ed = (field, required = false) => ({ edit: canEdit ? field : "", required });
-  const edGroup = { edit: !locked ? "categoryId" : "" };
-  const edMoney = (field, required = false) => ({ edit: !locked ? field : "", required });
+  const edGroup = { edit: !frozen ? "categoryId" : "" };
+  const edMoney = (field, required = false) => ({ edit: !frozen ? field : "", required });
   const basic = isIncome
     ? [
         drRow("file-text", "Tên sản phẩm", `<span translate="no">${esc(rec.description)}</span>`, "", ed("description", true)),
@@ -555,7 +570,7 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
         drRow("receipt", "Tổng thu", `<b class="plus">${money2(total)}</b> <span class="muted">≈ ${esc(money(total, other, date))}</span>`, "is-total income"),
       ]
     : [
-        storedCurrencyRow(rec, !locked),
+        storedCurrencyRow(rec, !frozen),
         drRow("circle-dollar-sign", "Trước thuế", money2(amount), "", edMoney("amount", true)),
         drRow("percent", `Thuế (${pctLabel(rec.taxPercent)})`, money2(taxAmt), "", edMoney("taxPercent")),
         drRow("receipt", "Tổng thanh toán", `<b class="minus">${money2(total)}</b> <span class="muted">≈ ${esc(money(total, other, date))}</span>`, "is-total expense"),
@@ -576,8 +591,8 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
         </div>
         <div class="drawer-actions">
           <a class="dr-icon-btn" href="#/history?type=${rec.kind}&id=${rec.id}" title="Lịch sử chỉnh sửa">${icon("history", 16)}</a>
-          <button class="dr-icon-btn danger" type="button" data-action="delete"${locked ? lockedTitle : ' title="Xóa (chuyển vào thùng rác)"'}>${icon("trash-2", 16)}</button>
-          <button class="btn dr-main-btn" type="button" data-action="edit"${editTitle}>${icon(locked || fromEtsy ? "lock" : "pencil", 15)} ${locked ? "Đã khóa" : fromEtsy ? "Không sửa được" : "Sửa"}</button>
+          <button class="dr-icon-btn danger" type="button" data-action="delete"${frozen ? lockedTitle : ' title="Xóa (chuyển vào thùng rác)"'}>${icon("trash-2", 16)}</button>
+          <button class="btn dr-main-btn" type="button" data-action="edit"${editTitle}>${icon(frozen || fromEtsy ? "lock" : "pencil", 15)} ${locked ? "Đã khóa" : checked ? "Đã kiểm tra" : fromEtsy ? "Không sửa được" : "Sửa"}</button>
         </div>
       </div>
       <div class="drawer-body">
@@ -588,7 +603,7 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
               ? drInput("circle-check", "Trạng thái",
                   `<span class="status-pick">${statusBadgeHtml(st)}${statusSelectHtml('data-action="set-status" aria-label="Đổi trạng thái"', rec.statusId)}</span>`,
                   { hint: "Tự chọn, không lấy từ Etsy; đổi được cả khi đã khóa sổ." })
-              : drRow("circle-check", "Trạng thái", statusBadgeHtml(st) || dash)}
+              : drRow("circle-check", "Trạng thái", isIncome ? statusBadgeHtml(st) || dash : checkBadgeHtml(rec))}
             ${SHOPS.length ? drRow("store", "Shop", shopBadgeHtml(rec.shopId, "", true) || '<span class="muted">Không thuộc shop</span>') : ""}
             ${store.lock.enabled ? drRow(locked ? "lock" : "lock-open", "Khóa sổ", locked
               ? `<span class="lock-text locked">Đã khóa sổ ${esc(periodName(date).toLowerCase())}</span>`
@@ -599,6 +614,7 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
             ${rec.updatedAt && rec.updatedAt !== rec.createdAt ? drRow("pencil", "Cập nhật", esc(when(rec.updatedAt))) : ""}
           </div>
         </section>
+        ${isIncome ? "" : checkSectionHtml(rec, when)}
         <section class="dr-section">
           <h4>Thông tin chi tiết</h4>
           <p class="dr-edit-hint muted">${canEdit ? "Nhấp đúp vào ô để sửa nhanh · " : isIncome && !locked ? "Nhấp đúp vào nhóm sản phẩm hoặc số tiền để sửa · " : ""}<span class="req">*</span> là trường bắt buộc</p>
@@ -613,20 +629,45 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
             ${hasMonthlyRate(date) ? "(tự nhập)" : `(chưa nhập tỷ giá tháng này, đang dùng mặc định 1 · <a class="dr-link" href="#/fx">Nhập tỷ giá</a>)`}`}</p>
         </section>
         ${isIncome ? costSectionHtml(rec) : ""}
-        <section class="dr-section dr-attach"${locked ? "" : ' data-drop="detail"'}>
+        <section class="dr-section dr-attach"${frozen ? "" : ' data-drop="detail"'}>
           <div class="dr-section-head">
             <h4>${icon("paperclip", 13)} Chứng từ đính kèm${att?.items?.length ? ` (${att.items.length})` : ""}</h4>
-            ${locked ? "" : `
+            ${frozen ? "" : `
               <label class="btn secondary sm attach-upload-btn">
                 ${icon("upload", 14)} Tải lên
                 <input type="file" multiple accept="${ATTACH_ACCEPT}" data-upload="detail" hidden />
               </label>`}
           </div>
-          <div data-slot="attachments">${attachmentsHtml(att, locked)}</div>
+          <div data-slot="attachments">${attachmentsHtml(att, frozen)}</div>
           ${linkedAttachmentsHtml(rec, att)}
         </section>
       </div>
     </aside>`;
+}
+
+/**
+ * Mục "Kiểm tra" trong panel chi tiết khoản chi: danh sách các mục cần có (✓ đã có / ✗ còn thiếu) và nút
+ * "Đánh dấu đã kiểm tra" (chỉ bấm được khi đủ mục) hoặc "Bỏ kiểm tra" (hỏi lại trước khi mở khóa). Đánh dấu / bỏ
+ * được cả khi kỳ đã khóa sổ. `when` = hàm định dạng ngày giờ của panel.
+ */
+function checkSectionHtml(rec, when) {
+  const missing = rec.missingForCheck || [];
+  const checked = Boolean(rec.checkedAt);
+  const items = CHECK_ITEMS.map(([code, label]) => {
+    const ok = !missing.includes(code);
+    return `<li class="check-item ${ok ? "is-ok" : "is-missing"}">${icon(ok ? "check" : "x", 13)}<span>${esc(label)}</span>${ok ? "" : '<span class="check-item-note">còn thiếu</span>'}</li>`;
+  }).join("");
+  const foot = checked
+    ? `<span class="muted">Đã kiểm tra lúc ${esc(when(rec.checkedAt))}. Khoản chi đang khóa: không sửa, xóa hay đổi chứng từ được.</span>
+       <button class="btn secondary sm" type="button" data-action="uncheck">${icon("lock-open", 14)} Bỏ kiểm tra</button>`
+    : `<span class="muted">${missing.length ? `Nhập đủ ${missing.length} mục còn thiếu rồi mới đánh dấu đã kiểm tra được.` : "Đủ thông tin. Đánh dấu xong khoản chi sẽ bị khóa."}</span>
+       <button class="btn primary sm" type="button" data-action="check"${missing.length ? ` disabled title="${esc(`Còn thiếu: ${checkLabels(missing).join(", ")}`)}"` : ""}>${icon("circle-check", 14)} Đánh dấu đã kiểm tra</button>`;
+  return `
+    <section class="dr-section dr-check">
+      <h4>${icon("clipboard-list", 13)} Kiểm tra</h4>
+      <ul class="check-list">${items}</ul>
+      <div class="check-foot">${foot}</div>
+    </section>`;
 }
 
 /**
@@ -658,13 +699,13 @@ function costSectionHtml(rec) {
         ${drRow("trending-up", "Lợi nhuận", `<b class="${profit < 0 ? "minus" : "plus"}" data-cost-live="profit">${esc(fmtCcy(profit, store.ccy))}</b>
           <span class="muted">= trước thuế − ${kindLabel.toLowerCase()} trước thuế</span>`, "is-total income")}
       </div>
-      <form class="cost-form" data-form="cost">
+      ${linked?.checkedAt ? checkedCostNoteHtml(linked) : `<form class="cost-form" data-form="cost">
         <div class="dr-rows">${costFieldsHtml(rec)}</div>
         <div class="cost-form-foot">
           <span class="muted">Lưu xong, số tiền này hiện ở trang Khoản chi và được tính vào báo cáo.</span>
           <button class="btn primary sm" type="submit">${icon("check", 14)} Lưu</button>
         </div>
-      </form>
+      </form>`}
     </section>`;
 }
 
@@ -707,6 +748,7 @@ function createRecordsPage(kind) {
         (!s.region || r.saleRegion === s.region) &&
         (!s.status || String(r.statusId) === s.status) &&
         (!s.origin || r.originScope === s.origin) &&
+        (isIncome || matchesCheck(r, s.check)) &&
         (!s.from || date >= s.from) &&
         (!s.to || date <= s.to)
       );
@@ -784,7 +826,7 @@ function createRecordsPage(kind) {
           <div class="cell-product-wrap">
             <button type="button" class="cell-link cell-product-name" translate="no">${esc(r.description)}</button>
             <div class="cell-tags">
-            ${statusBadgeHtml(recStatus(kind, r), "cell-status-badge")}
+            ${isIncome ? statusBadgeHtml(recStatus(kind, r), "cell-status-badge") : checkBadgeHtml(r, "cell-status-badge")}
             ${shopBadgeHtml(r.shopId, "cell-status-badge")}
             ${r.attachmentCount ? `<span class="cell-attach" title="${r.attachmentCount} chứng từ">${icon("paperclip", 12)}${r.attachmentCount}</span>` : ""}
             ${r.source === "ETSY" ? `<span class="cell-src-etsy" title="${isEtsyAds(r) ? "Phí quảng cáo nhập từ Etsy · sửa được" : "Nhập từ Etsy · chỉ xem / xóa"}">Etsy</span>` : ""}
@@ -868,7 +910,7 @@ function createRecordsPage(kind) {
             <div class="empty-state">
               <div class="empty-state-icon">${icon(isIncome ? "trending-up" : "receipt")}</div>
               <strong>${isIncome ? "Chưa có khoản thu nào" : "Chưa có khoản chi nào"}</strong>
-              <p>${s.q || s.cats.length || s.src || s.status || s.from || s.to ? "Không có kết quả khớp với bộ lọc hiện tại." : isIncome ? "Bắt đầu bằng cách thêm khoản thu đầu tiên." : "Bắt đầu bằng cách thêm khoản chi đầu tiên."}</p>
+              <p>${s.q || s.cats.length || s.src || s.region || s.origin || s.status || s.check || s.from || s.to ? "Không có kết quả khớp với bộ lọc hiện tại." : isIncome ? "Bắt đầu bằng cách thêm khoản thu đầu tiên." : "Bắt đầu bằng cách thêm khoản chi đầu tiên."}</p>
             </div>
           </td>
         </tr>`;
@@ -933,6 +975,10 @@ function createRecordsPage(kind) {
           : `<div class="rpt-ctl">
               <span>Phạm vi</span>
               <select class="rpt-select${s.origin ? " is-active" : ""}" data-filter="origin">${optionsHtml([["", "Tất cả"], ...SCOPES.map((x) => [x.id, x.name])], s.origin)}</select>
+            </div>
+            <div class="rpt-ctl">
+              <span>Kiểm tra</span>
+              <select class="rpt-select${s.check ? " is-active" : ""}" data-filter="check">${optionsHtml(CHECK_FILTERS, s.check)}</select>
             </div>`}
       </div>`;
   }
@@ -1024,13 +1070,13 @@ function createRecordsPage(kind) {
 
   /**
    * Nhận bộ lọc từ địa chỉ `params` (trang Báo cáo mở tab mới tới đây): from, to (yyyy-mm-dd), cats (id cách nhau dấu
-   * phẩy, "none" = chưa phân nhóm), src, region, origin, status (id trạng thái đơn), q. Có ít nhất một tham số thì thay toàn bộ bộ lọc đang có và
+   * phẩy, "none" = chưa phân nhóm), src, region, origin, status (id trạng thái đơn), check (trạng thái kiểm tra khoản chi), q. Có ít nhất một tham số thì thay toàn bộ bộ lọc đang có và
    * mở hàng bộ lọc để thấy ngay đang lọc gì. `cats` chỉ giữ các loại của trang này (trang Thu & chi truyền chung một
    * danh sách cho cả hai phía); không còn loại nào thì giữ nguyên để danh sách trống đúng như báo cáo.
    * Trả về true nếu đã áp dụng.
    */
   function applyQueryFilters(params = query) {
-    if (!["from", "to", "cats", "src", "region", "origin", "status", "q"].some((k) => params.has(k))) return false;
+    if (!["from", "to", "cats", "src", "region", "origin", "status", "check", "q"].some((k) => params.has(k))) return false;
     const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "");
     const own = new Set(["none", ...cats().map((c) => String(c.id))]);
     const picked = (params.get("cats") || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -1038,7 +1084,7 @@ function createRecordsPage(kind) {
     Object.assign(s, {
       q: params.get("q") || "",
       cats: mine.length ? mine : picked,
-      src: params.get("src") || "", region: params.get("region") || "", origin: params.get("origin") || "", status: params.get("status") || "",
+      src: params.get("src") || "", region: params.get("region") || "", origin: params.get("origin") || "", status: params.get("status") || "", check: params.get("check") || "",
       from: iso(params.get("from")), to: iso(params.get("to")), page: 1, showFilters: true, viewId: null,
     });
     return true;
@@ -1559,7 +1605,7 @@ function createRecordsPage(kind) {
       navigate(basePath, true);
       return;
     }
-    const hasFilters = Boolean(s.cats.length || s.src || s.region || s.origin || s.status || s.from || s.to);
+    const hasFilters = Boolean(s.cats.length || s.src || s.region || s.origin || s.status || s.check || s.from || s.to);
     const form = formTarget();
     const viewRec = s.viewId ? list().find((x) => x.id === s.viewId) : null;
     const etsyResult = query.get("etsy");
@@ -1819,7 +1865,7 @@ function createRecordsPage(kind) {
       case "toggle-filters": s.showFilters = !s.showFilters; render(root); break;
       case "set-filter": s[el.dataset.key] = el.dataset.value; s.page = 1; render(root); break;
       case "clear-filters":
-        Object.assign(s, { q: "", cats: [], src: "", region: "", origin: "", status: "", from: "", to: "", page: 1, pickOpen: false });
+        Object.assign(s, { q: "", cats: [], src: "", region: "", origin: "", status: "", check: "", from: "", to: "", page: 1, pickOpen: false });
         render(root);
         break;
       case "new": navigate(`${basePath}?new=1`); break;
@@ -1915,7 +1961,9 @@ function createRecordsPage(kind) {
       case "close-view": s.viewId = null; render(root); break;
       case "edit": {
         const id = s.viewId;
-        if (isEtsyLocked(list().find((x) => x.id === id))) { toast(ETSY_READONLY); break; }
+        const target = list().find((x) => x.id === id);
+        if (isEtsyLocked(target)) { toast(ETSY_READONLY); break; }
+        if (!isIncome && target?.checkedAt) { toast(CHECKED_READONLY); break; }
         s.viewId = null;
         navigate(`${basePath}?edit=${id}`);
         break;
@@ -1926,6 +1974,18 @@ function createRecordsPage(kind) {
           s.viewId = null;
           softDelete(kind, id);
         }, { note: TRASH_NOTE });
+        break;
+      }
+      case "check": {
+        const id = s.viewId;
+        setExpenseChecked(id, true).then((ok) => ok && toast("Đã đánh dấu kiểm tra · khoản chi đã khóa"));
+        break;
+      }
+      case "uncheck": {
+        const id = s.viewId;
+        openConfirm("Bỏ kiểm tra khoản chi này?", () => {
+          setExpenseChecked(id, false).then((ok) => ok && toast("Đã bỏ kiểm tra · sửa được khoản chi"));
+        }, { title: "Bỏ kiểm tra", okLabel: "Bỏ kiểm tra", icon: "lock-open", note: "Khoản chi sẽ mở khóa để sửa, xóa và đổi chứng từ. Việc bỏ kiểm tra được ghi vào Lịch sử." });
         break;
       }
       case "close-form": closeForm(formTarget()?.rec?.id); break;
@@ -2197,13 +2257,15 @@ function createRecordsPage(kind) {
    * Lý do không sửa nhanh được trường `field` của khoản `r` (chuỗi rỗng = sửa được).
    * Tiền xưởng / ship sửa được cả với đơn Etsy (backend kiểm tra khóa sổ theo ngày chi). Đơn Etsy chỉ sửa được
    * số tiền, % thuế và nhóm sản phẩm (Etsy không có nhóm sản phẩm); tên, ngày, mã đơn… giữ đúng như Etsy.
+   * Khoản chi đã kiểm tra (và tiền xưởng / ship gắn với khoản chi đã kiểm tra) không sửa được cho tới khi bỏ kiểm tra.
    */
   function editBlock(r, field) {
     if (!field) return "Cột này tự tính, không sửa trực tiếp được.";
-    if (field === "cost") return "";
+    if (field === "cost") return costOf(r, store.allExpenses).items[0]?.checkedAt ? "Tiền xưởng / ship đã kiểm tra nên đang khóa. Bỏ kiểm tra ở trang Khoản chi để sửa." : "";
     const etsyEditable = MONEY_FIELDS.includes(field) || field === "taxPercent" || (isIncome && field === "categoryId");
     if (isEtsyLocked(r) && !etsyEditable) return ETSY_READONLY;
     if (isLocked(r[dateKey])) return lockMessage(r[dateKey]);
+    if (!isIncome && r.checkedAt) return CHECKED_READONLY;
     return "";
   }
 
@@ -2304,7 +2366,7 @@ function createRecordsPage(kind) {
   return {
     init() {
       s = {
-        q: "", cats: [], pickOpen: false, src: "", region: "", origin: "", status: "", from: "", to: "", page: 1, pageSize: loadPageSize(kind),
+        q: "", cats: [], pickOpen: false, src: "", region: "", origin: "", status: "", check: "", from: "", to: "", page: 1, pageSize: loadPageSize(kind),
         showFilters: false, cols: loadCols(kind), colOrder: loadColOrder(kind),
         colsOpen: false, draftCols: {}, draftOrder: [], viewId: null, costDraft: null,
         att: null, pendingFiles: [], formKey: "", catsOpen: false, catsMode: "category", catEditId: null, viewAnim: false, formAnim: false,

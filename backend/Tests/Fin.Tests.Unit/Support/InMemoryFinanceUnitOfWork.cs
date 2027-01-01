@@ -147,7 +147,7 @@ namespace Fin.Tests.Unit.Support
         /// <summary>Một khoản chưa xóa, dạng trả về.</summary>
         Task<LedgerEntryResponse?> ILedgerEntryRepository.GetResponseAsync(string kind, long id, CancellationToken cancellationToken) =>
             Task.FromResult(Entries.FirstOrDefault(x => x.Kind == kind && x.Id == id && x.DeletedAt == null) is { } entry
-                ? LedgerEntryMapper.ToResponse(entry, 0)
+                ? LedgerEntryMapper.ToResponse(entry, entry.Attachments.Count)
                 : null);
         Task<LedgerEntryResponse?> ILedgerEntryRepository.GetAnyResponseAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
         Task<List<LedgerEntryResponse>> ILedgerEntryRepository.GetDeletedResponsesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -176,6 +176,7 @@ namespace Fin.Tests.Unit.Support
         Task<bool> ICategoryRepository.NameExistsAsync(string kind, string name, long? excludeId, CancellationToken cancellationToken) => throw new NotSupportedException();
         Task<int> ICategoryRepository.CountEntriesAsync(long id, string kind, bool deleted, CancellationToken cancellationToken) => throw new NotSupportedException();
         Task<int> ICategoryRepository.ClearScopeAsync(long scopeId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        Task<int> ICategoryRepository.CountCheckedScopeAsync(long scopeId, CancellationToken cancellationToken) => throw new NotSupportedException();
         /// <summary>Thêm danh mục ngay (cấp id luôn).</summary>
         void ICategoryRepository.Add(Category category)
         {

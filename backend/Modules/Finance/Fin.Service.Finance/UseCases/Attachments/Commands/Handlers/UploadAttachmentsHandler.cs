@@ -29,7 +29,7 @@ namespace Fin.Service.Finance.UseCases.Attachments.Commands.Handlers
 
         /// <summary>
         /// Tải file lên làm chứng từ của một khoản.
-        /// Luồng: tìm khoản → kiểm tra khóa sổ → kiểm tra số file (1–10) → kiểm tra từng file trước (một file lỗi thì không
+        /// Luồng: tìm khoản → kiểm tra khóa sổ và khoản chi đã kiểm tra (đang khóa) → kiểm tra số file (1–10) → kiểm tra từng file trước (một file lỗi thì không
         /// lưu file nào) → lưu từng file ra đĩa, thêm dòng chứng từ và lịch sử → lưu → trả về các chứng từ vừa thêm.
         /// </summary>
         public async Task<Response<List<AttachmentResponse>>> Handle(UploadAttachmentsCommand request, CancellationToken cancellationToken)
@@ -42,6 +42,10 @@ namespace Fin.Service.Finance.UseCases.Attachments.Commands.Handlers
             if (_periodLock.Check(entry.Date) is { } locked)
             {
                 return Response<List<AttachmentResponse>>.Fail(ErrorCodeEnum.COM_ERR_001, locked);
+            }
+            if (entry.IsChecked)
+            {
+                return Response<List<AttachmentResponse>>.Fail(ErrorCodeEnum.LED_ERR_004);
             }
             if (request.Files.Count == 0)
             {

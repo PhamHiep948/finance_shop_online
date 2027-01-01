@@ -333,6 +333,21 @@ async function setIncomeStatus(incomeId, statusId) {
   }
 }
 
+/**
+ * Đánh dấu khoản chi `expenseId` đã kiểm tra (`checked` = true; khóa không cho sửa / xóa / đổi chứng từ) hoặc bỏ kiểm
+ * tra để sửa lại, rồi tải lại dữ liệu. Backend từ chối đánh dấu khi còn thiếu mục. Trả về true nếu thành công.
+ */
+async function setExpenseChecked(expenseId, checked) {
+  try {
+    await api(`/expenses/${expenseId}/check`, { method: "PUT", body: { checked } });
+    await reload();
+    return true;
+  } catch (e) {
+    toast(e.message);
+    return false;
+  }
+}
+
 // ---- Tiền xưởng / tiền ship của khoản thu
 /**
  * Lưu tiền xưởng / tiền ship của khoản thu `incomeId` (backend lưu thành khoản chi gắn với khoản thu).

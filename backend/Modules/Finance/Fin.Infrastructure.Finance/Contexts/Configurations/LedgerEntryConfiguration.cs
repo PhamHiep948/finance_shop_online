@@ -54,6 +54,7 @@ namespace Fin.Infrastructure.Finance.Contexts.Configurations
                 .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .ValueGeneratedOnAddOrUpdate();
             builder.Property(x => x.DeletedAt).HasColumnName("deleted_at").HasColumnType("datetime");
+            builder.Property(x => x.CheckedAt).HasColumnName("checked_at").HasColumnType("datetime");
 
             builder.Ignore(x => x.IsDeleted);
             builder.Ignore(x => x.IsFromEtsy);

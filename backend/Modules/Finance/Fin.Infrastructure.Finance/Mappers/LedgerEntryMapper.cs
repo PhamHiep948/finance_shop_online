@@ -9,7 +9,8 @@ namespace Fin.Infrastructure.Finance.Mappers
     public static class LedgerEntryMapper
     {
         /// <summary>
-        /// Chép các trường của khoản (kể cả phần chi tiết JSON) sang dạng trả về; ngày dạng yyyy-MM-dd, kèm số chứng từ.
+        /// Chép các trường của khoản (kể cả phần chi tiết JSON) sang dạng trả về; ngày dạng yyyy-MM-dd, kèm số chứng từ và
+        /// (với khoản chi) các mục còn thiếu để được đánh dấu "Đã kiểm tra".
         /// </summary>
         public static LedgerEntryResponse ToResponse(LedgerEntry entry, int attachmentCount) => new()
         {
@@ -47,6 +48,8 @@ namespace Fin.Infrastructure.Finance.Mappers
             CreatedAt = entry.CreatedAt,
             UpdatedAt = entry.UpdatedAt,
             DeletedAt = entry.DeletedAt,
+            CheckedAt = entry.CheckedAt,
+            MissingForCheck = ExpenseCheck.Missing(entry, attachmentCount),
         };
     }
 }

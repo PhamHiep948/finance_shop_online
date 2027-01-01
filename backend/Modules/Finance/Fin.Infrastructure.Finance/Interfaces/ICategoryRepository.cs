@@ -31,6 +31,9 @@ namespace Fin.Infrastructure.Finance.Interfaces
         /// </summary>
         Task<int> ClearScopeAsync(long scopeId, CancellationToken cancellationToken);
 
+        /// <summary>Số khoản chi đã đánh dấu "Đã kiểm tra" (đang khóa) đang dùng phạm vi này.</summary>
+        Task<int> CountCheckedScopeAsync(long scopeId, CancellationToken cancellationToken);
+
         /// <summary>Thêm danh mục (lưu khi commit).</summary>
         void Add(Category category);
 

@@ -24,7 +24,7 @@ namespace Fin.Service.Finance.UseCases.Categories.Commands.Handlers
 
         /// <summary>
         /// Xóa danh mục.
-        /// Phạm vi: xóa được ngay (xem DeleteScopeAsync). Loại thu / chi: không xóa được khi còn khoản đang dùng hoặc còn khoản
+        /// Phạm vi: xóa được ngay (xem DeleteScopeAsync), trừ khi còn khoản chi đã kiểm tra (đang khóa) dùng nó. Loại thu / chi: không xóa được khi còn khoản đang dùng hoặc còn khoản
         /// trong thùng rác thuộc loại đó; không còn thì xóa và ghi lịch sử.
         /// </summary>
         public async Task<Response<bool>> Handle(DeleteCategoryCommand request, CancellationToken cancellationToken)
@@ -38,7 +38,11 @@ namespace Fin.Service.Finance.UseCases.Categories.Commands.Handlers
 
             if (kind == CategoryKinds.Scope)
             {
-                return Response<bool>.Ok(await DeleteScopeAsync(category, cancellationToken));
+                var locked = await _unitOfWork.CategoryRepository.CountCheckedScopeAsync(category.Id, cancellationToken);
+                return locked > 0
+                    ? Response<bool>.Fail(ErrorCodeEnum.CAT_ERR_003,
+                        $"Phạm vi này đang dùng ở {locked} khoản chi đã kiểm tra (đang khóa). Bỏ kiểm tra các khoản đó hoặc đổi phạm vi của chúng trước khi xóa.")
+                    : Response<bool>.Ok(await DeleteScopeAsync(category, cancellationToken));
             }
 
             var used = await _unitOfWork.CategoryRepository.CountEntriesAsync(category.Id, kind, false, cancellationToken);
@@ -63,7 +67,7 @@ namespace Fin.Service.Finance.UseCases.Categories.Commands.Handlers
 
         /// <summary>
         /// Xóa phạm vi: các khoản đang dùng nó (kể cả trong thùng rác) chỉ bị để trống phạm vi; xóa và ghi lịch sử trong
-        /// một transaction.
+        /// một transaction. Gọi sau khi đã chắc không có khoản chi đã kiểm tra nào dùng phạm vi này (khoản đó đang khóa).
         /// </summary>
         private async Task<bool> DeleteScopeAsync(Category scope, CancellationToken cancellationToken)
         {

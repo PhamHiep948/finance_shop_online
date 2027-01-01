@@ -402,6 +402,66 @@ function shopBadgeHtml(id, extraCls = "", force = false) {
   if (!shop || (SHOPS.length < 2 && !force)) return "";
   return `<span class="badge status-badge shop-badge${extraCls ? ` ${extraCls}` : ""}" style="--st: ${statusColor(shop.color)}" translate="no">${esc(shop.name)}</span>`;
 }
+// ---- Kiểm tra khoản chi
+/** Các mục phải có trước khi đánh dấu khoản chi "Đã kiểm tra": [mã backend trả ở missingForCheck, tên hiện], theo thứ tự hiện. */
+const CHECK_ITEMS = [
+  ["description", "Nội dung"],
+  ["category", "Loại chi"],
+  ["amount", "Số tiền"],
+  ["payee", "Bên nhận"],
+  ["originScope", "Phạm vi nguồn"],
+  ["invoiceId", "ID hóa đơn"],
+  ["invoiceFile", "File hóa đơn"],
+];
+/** Lý do không sửa / xóa được khoản chi đã đánh dấu kiểm tra. */
+const CHECKED_READONLY = "Khoản chi đã kiểm tra nên đang khóa. Bấm \"Bỏ kiểm tra\" trong panel chi tiết để sửa.";
+/** Hai mục thuộc về hóa đơn: thiếu một trong hai thì nhãn là "Chưa có hóa đơn". */
+const CHECK_INVOICE_ITEMS = ["invoiceId", "invoiceFile"];
+/** Tên hiện của các mã mục còn thiếu, theo thứ tự CHECK_ITEMS. */
+function checkLabels(codes) {
+  return CHECK_ITEMS.filter(([c]) => (codes || []).includes(c)).map(([, t]) => t);
+}
+/**
+ * Trạng thái kiểm tra của khoản chi, dùng cho nhãn và bộ lọc:
+ * "checked" = đã kiểm tra (đang khóa); "noInvoice" = còn thiếu ID hoặc file hóa đơn; "missing" = thiếu mục khác;
+ * "ready" = đủ thông tin, chờ kiểm tra. Danh sách mục thiếu lấy từ backend (missingForCheck).
+ */
+function checkStateOf(rec) {
+  if (rec?.checkedAt) return "checked";
+  const missing = rec?.missingForCheck || [];
+  if (missing.some((c) => CHECK_INVOICE_ITEMS.includes(c))) return "noInvoice";
+  return missing.length ? "missing" : "ready";
+}
+/** Lựa chọn của bộ lọc "Kiểm tra" ở trang Khoản chi. "incomplete" gồm cả khoản chưa có hóa đơn. */
+const CHECK_FILTERS = [
+  ["", "Tất cả"],
+  ["checked", "Đã kiểm tra"],
+  ["ready", "Chờ kiểm tra"],
+  ["incomplete", "Thiếu thông tin"],
+  ["noInvoice", "Chưa có hóa đơn"],
+];
+/** Khoản chi `rec` có hợp bộ lọc kiểm tra `filter` không (mã trong CHECK_FILTERS; rỗng = mọi khoản). */
+function matchesCheck(rec, filter) {
+  if (!filter) return true;
+  const state = checkStateOf(rec);
+  return filter === "incomplete" ? state === "noInvoice" || state === "missing" : state === filter;
+}
+/**
+ * HTML nhãn kiểm tra của khoản chi ở danh sách: "Đã kiểm tra" (có biểu tượng khóa), "Chưa có hóa đơn",
+ * "Thiếu N mục" hoặc "Chờ kiểm tra". Rê chuột vào nhãn thấy các mục còn thiếu.
+ */
+function checkBadgeHtml(rec, extraCls = "") {
+  const state = checkStateOf(rec);
+  const missing = checkLabels(rec?.missingForCheck);
+  const cls = `badge check-badge is-${state}${extraCls ? ` ${extraCls}` : ""}`;
+  const title = missing.length ? ` title="${esc(`Còn thiếu: ${missing.join(", ")}`)}"` : "";
+  if (state === "checked") {
+    return `<span class="${cls}" title="Đã kiểm tra lúc ${esc(new Date(rec.checkedAt).toLocaleString("vi-VN"))} · đang khóa">${icon("lock", 11)} Đã kiểm tra</span>`;
+  }
+  if (state === "noInvoice") return `<span class="${cls}"${title}>Chưa có hóa đơn</span>`;
+  if (state === "missing") return `<span class="${cls}"${title}>Thiếu ${missing.length} mục</span>`;
+  return `<span class="${cls}" title="Đủ thông tin, mở chi tiết để đánh dấu đã kiểm tra">Chờ kiểm tra</span>`;
+}
 /** Tên kênh bán. */
 function salesChannelLabel(v) {
   const map = {

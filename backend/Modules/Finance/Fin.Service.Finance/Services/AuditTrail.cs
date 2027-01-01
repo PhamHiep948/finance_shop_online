@@ -41,6 +41,7 @@ namespace Fin.Service.Finance.Services
             ("taxAmount", x => x.TaxAmount),
             ("note", x => x.Note),
             ("invoiceId", x => x.InvoiceId),
+            ("checked", x => x.CheckedAt is null ? null : "Đã kiểm tra"),
         ];
 
         /// <summary>Các trường là số tiền.</summary>

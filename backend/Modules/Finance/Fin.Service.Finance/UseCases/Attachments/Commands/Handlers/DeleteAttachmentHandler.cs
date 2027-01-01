@@ -27,7 +27,7 @@ namespace Fin.Service.Finance.UseCases.Attachments.Commands.Handlers
 
         /// <summary>
         /// Xóa một chứng từ.
-        /// Luồng: tìm chứng từ → kiểm tra khóa sổ theo ngày của khoản chứa nó → xóa dòng, ghi lịch sử, lưu → xóa file trên
+        /// Luồng: tìm chứng từ → kiểm tra khóa sổ theo ngày của khoản chứa nó và khoản chi đã kiểm tra (đang khóa) → xóa dòng, ghi lịch sử, lưu → xóa file trên
         /// đĩa sau khi đã lưu.
         /// </summary>
         public async Task<Response<bool>> Handle(DeleteAttachmentCommand request, CancellationToken cancellationToken)
@@ -42,6 +42,10 @@ namespace Fin.Service.Finance.UseCases.Attachments.Commands.Handlers
             if (entry is not null && _periodLock.Check(entry.Date) is { } locked)
             {
                 return Response<bool>.Fail(ErrorCodeEnum.COM_ERR_001, locked);
+            }
+            if (entry?.IsChecked == true)
+            {
+                return Response<bool>.Fail(ErrorCodeEnum.LED_ERR_004);
             }
 
             _unitOfWork.AttachmentRepository.Remove(attachment);

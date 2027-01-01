@@ -3,7 +3,7 @@ namespace Fin.Model.Dto.Finance.Responses
 {
     /// <summary>
     /// Khoản thu / chi đầy đủ: thông tin chung, trạng thái đơn (khoản thu), số tiền theo loại tiền đã lưu (CurrencyCode),
-    /// chi tiết, số chứng từ, thời điểm tạo / sửa / xóa.
+    /// chi tiết, số chứng từ, thời điểm tạo / sửa / xóa, trạng thái kiểm tra (khoản chi).
     /// </summary>
     public sealed class LedgerEntryResponse
     {
@@ -41,5 +41,9 @@ namespace Fin.Model.Dto.Finance.Responses
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
         public DateTime? DeletedAt { get; set; }
+        /// <summary>Thời điểm khoản chi được đánh dấu "Đã kiểm tra" (đang khóa); null = chưa kiểm tra.</summary>
+        public DateTime? CheckedAt { get; set; }
+        /// <summary>Mã các mục còn thiếu để được đánh dấu kiểm tra (xem ExpenseCheck); rỗng = đủ, hoặc là khoản thu.</summary>
+        public List<string> MissingForCheck { get; set; } = [];
     }
 }

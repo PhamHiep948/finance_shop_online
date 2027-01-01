@@ -39,6 +39,8 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
         /// <summary>
         /// Xử lý yêu cầu lưu tiền xưởng / tiền ship: kiểm tra khoản thu, khóa sổ (ngày cũ và ngày mới), loại chi được chọn,
         /// rồi thêm / sửa / bỏ khoản chi gắn kèm. Trả về khoản chi sau khi lưu (null nếu đã bỏ).
+        /// Khoản chi gắn kèm đã đánh dấu "Đã kiểm tra" thì đang khóa: gửi lại đúng các giá trị cũ (form khoản thu lưu lại mà
+        /// không đổi tiền xưởng / ship) thì không làm gì, còn đổi hay bỏ thì báo lỗi.
         /// </summary>
         public async Task<Response<LedgerEntryResponse?>> Handle(SetIncomeCostCommand request, CancellationToken cancellationToken)
         {
@@ -55,6 +57,10 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
                 return Response<LedgerEntryResponse?>.Fail(ErrorCodeEnum.COM_ERR_001, lockedOld);
             }
 
+            if (linked?.IsChecked == true && payload.Amount == 0)
+            {
+                return Response<LedgerEntryResponse?>.Fail(ErrorCodeEnum.LED_ERR_004);
+            }
             if (payload.Amount == 0)
             {
                 return await RemoveAsync(linked, cancellationToken);
@@ -71,6 +77,12 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
             if (_periodLock.Check(date) is { } locked)
             {
                 return Response<LedgerEntryResponse?>.Fail(ErrorCodeEnum.COM_ERR_001, locked);
+            }
+            if (linked?.IsChecked == true)
+            {
+                return IsUnchanged(linked, payload, date)
+                    ? Response<LedgerEntryResponse?>.Ok(await _unitOfWork.LedgerEntryRepository.GetResponseAsync(LedgerKinds.Expense, linked.Id, cancellationToken))
+                    : Response<LedgerEntryResponse?>.Fail(ErrorCodeEnum.LED_ERR_004);
             }
 
             var result = await _unitOfWork.ExecuteInTransactionAsync(
@@ -152,6 +164,20 @@ namespace Fin.Service.Finance.UseCases.LedgerEntries.Commands.Handlers
             }
             return after;
         }
+
+        /// <summary>
+        /// Yêu cầu có giữ nguyên mọi trường tiền xưởng / ship của khoản chi không (ngày, loại chi nếu có chọn, bên nhận, phạm vi,
+        /// ID hóa đơn, loại tiền, số đã trả, % thuế) — dùng khi khoản chi đã kiểm tra để biết lần lưu này có định sửa nó không.
+        /// </summary>
+        private static bool IsUnchanged(LedgerEntry expense, IncomeCostRequest payload, DateOnly date) =>
+            expense.Date == date
+            && (payload.CategoryId ?? expense.CategoryId) == expense.CategoryId
+            && TextOrNull(payload.Payee) == expense.Payee
+            && TextOrNull(payload.OriginScope) == expense.OriginScope
+            && InvoiceIdOf(payload) == (expense.Details.InvoiceId ?? string.Empty)
+            && SalesValues.CurrencyOf(payload.CurrencyCode) == expense.CurrencyCode
+            && payload.Amount == expense.AmountAfterTax
+            && payload.TaxPercent == expense.TaxPercent;
 
         /// <summary>Mã hóa đơn đã bỏ khoảng trắng hai đầu; không nhập thì là chuỗi rỗng.</summary>
         private static string InvoiceIdOf(IncomeCostRequest payload) => payload.InvoiceId?.Trim() ?? string.Empty;

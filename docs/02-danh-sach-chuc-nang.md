@@ -25,11 +25,12 @@ Doanh thu, chi phí, lợi nhuận và số giao dịch trong 7 ngày qua; biể
 - Bảng nhiều cột, **chọn cột hiển thị** và thứ tự cột (lưu trên trình duyệt).
 - 3 ô tổng **theo đúng bộ lọc đang chọn**: số đơn / số khoản, tổng trước thuế, tổng sau thuế.
 - Bộ lọc: thời gian (gõ `dd/mm/yyyy` hoặc chọn lịch), **chọn nhiều nhóm sản phẩm / loại chi cùng lúc** (tick từng loại hoặc tick cả một nhóm loại đã lưu — dùng chung với trang Báo cáo; lưu được các loại đang tick thành nhóm mới ngay trong bộ lọc), nguồn (nhập tay / Etsy / từ khoản thu), khu vực (trong / ngoài EU), trạng thái đơn hoặc phạm vi.
-- Mở từ trang Báo cáo (tab mới) thì nhận sẵn bộ lọc qua địa chỉ: `#/incomes?from=yyyy-mm-dd&to=yyyy-mm-dd&cats=1,23&src=ETSY` (`cats=none` = chưa phân nhóm; còn có `region`, `origin`, `status`, `q`).
+- Mở từ trang Báo cáo (tab mới) thì nhận sẵn bộ lọc qua địa chỉ: `#/incomes?from=yyyy-mm-dd&to=yyyy-mm-dd&cats=1,23&src=ETSY` (`cats=none` = chưa phân nhóm; còn có `region`, `origin`, `status`, `check`, `q`).
 - Tìm kiếm: tên sản phẩm, mã đơn, **ID hóa đơn tiền xưởng / ship** (khoản thu); nội dung, bên nhận, ID hóa đơn, mã đơn (khoản chi).
 - Bấm vào dòng → **panel chi tiết**; nhấp đúp vào từng trường trong panel để sửa nhanh; nút Sửa mở form đầy đủ, Hủy / Cập nhật quay lại chi tiết.
 - Cột **Tỷ giá** (tỷ giá tháng của khoản, `*` khi chưa nhập) và cột **Tiền xưởng / Tiền ship**.
 - Mã đơn Etsy là link mở đơn trong Shop Manager của Etsy.
+- **Kiểm tra khoản chi**: mỗi khoản chi có nhãn **Đã kiểm tra** (khóa), **Chờ kiểm tra** (đủ thông tin), **Chưa có hóa đơn** (thiếu ID hoặc file hóa đơn) hoặc **Thiếu N mục** (rê chuột xem thiếu gì); lọc theo nhãn ở ô "Kiểm tra" (`check=checked|ready|incomplete|noInvoice` trên địa chỉ). Panel chi tiết có mục **Kiểm tra** liệt kê ✓ / ✗ từng mục bắt buộc (nội dung, loại chi, số tiền, bên nhận, phạm vi nguồn, ID hóa đơn, file hóa đơn); nút **Đánh dấu đã kiểm tra** chỉ bấm được khi đủ. Đã kiểm tra thì không sửa / xóa / đổi chứng từ được, kể cả tiền xưởng / ship ở khoản thu; bấm **Bỏ kiểm tra** để mở khóa.
 - **Trạng thái đơn** (khoản thu): người dùng tự tạo ở nút **Trạng thái** (tên + màu nhãn, bấm ô màu là đổi màu ngay), chọn một trạng thái **Mặc định**. Đơn thêm tay không chọn trạng thái và đơn Etsy nhập về (tay hoặc tự động) nhận trạng thái mặc định — không lấy trạng thái của Etsy. Đổi trạng thái của từng đơn trong panel chi tiết hoặc trong form; lọc theo trạng thái ở hàng bộ lọc. Lần chạy migration đầu tạo sẵn: Chờ xử lý, Đang làm, Đã gửi hàng, Hoàn thành (mặc định); các khoản thu cũ nhận trạng thái mặc định.
 
 ## F04 Tiền xưởng / tiền ship

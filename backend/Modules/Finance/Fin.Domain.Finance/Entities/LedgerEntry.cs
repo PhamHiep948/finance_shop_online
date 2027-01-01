@@ -50,11 +50,19 @@ namespace Fin.Domain.Finance.Entities
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
         public DateTime? DeletedAt { get; set; }
+        /// <summary>
+        /// Thời điểm khoản chi được đánh dấu "Đã kiểm tra"; null = chưa kiểm tra. Đã kiểm tra thì khoản bị khóa: không sửa,
+        /// xóa hay đổi chứng từ được cho đến khi bỏ kiểm tra (xem <see cref="ExpenseCheck"/>).
+        /// </summary>
+        public DateTime? CheckedAt { get; set; }
 
         public ICollection<Attachment> Attachments { get; set; } = [];
 
         /// <summary>Khoản đã ở trong thùng rác (đã xóa mềm).</summary>
         public bool IsDeleted => DeletedAt is not null;
+
+        /// <summary>Khoản chi đã được đánh dấu kiểm tra và đang bị khóa.</summary>
+        public bool IsChecked => CheckedAt is not null;
 
         /// <summary>Khoản nhập từ Etsy (đơn hàng hoặc phí quảng cáo).</summary>
         public bool IsFromEtsy => Source == EntrySources.Etsy;

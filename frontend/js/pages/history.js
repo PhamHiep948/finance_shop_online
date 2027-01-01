@@ -16,7 +16,7 @@ const AUDIT_FIELDS = {
   salesChannel: "Kênh bán", productQty: "Số lượng", payee: "Bên nhận", originScope: "Phạm vi",
   paymentMethod: "Phương thức", referenceCode: "Mã tham chiếu", unitPrice: "Đơn giá", itemTotal: "Giá bán",
   discountAmount: "Giảm giá", discountCode: "Mã giảm giá", subtotal: "Thành tiền", shippingAmount: "Vận chuyển",
-  taxAmount: "Thuế (tiền)", note: "Ghi chú", invoiceId: "ID hóa đơn", currencyCode: "Loại tiền",
+  taxAmount: "Thuế (tiền)", note: "Ghi chú", invoiceId: "ID hóa đơn", currencyCode: "Loại tiền", checked: "Kiểm tra",
   de: "Bản dịch tiếng Đức", ignored: "Bỏ qua (không dịch)",
 };
 /** Các trường là số tiền (hiện kèm $ / €). */

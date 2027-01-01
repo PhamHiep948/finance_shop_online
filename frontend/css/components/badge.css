@@ -1,4 +1,4 @@
-/* Component nhãn: huy hiệu, nhãn trạng thái đơn, nhãn loại (chữ màu), khu vực bán, phạm vi, nguồn, khóa sổ. */
+/* Component nhãn: huy hiệu, nhãn trạng thái đơn, nhãn loại (chữ màu), khu vực bán, phạm vi, nguồn, khóa sổ, kiểm tra khoản chi. */
 
 .pill {
   display: flex; align-items: center; gap: 8px;
@@ -133,3 +133,14 @@ td .badge {
 a.badge { text-decoration: none; }
 
 a.badge:hover { filter: brightness(.96); }
+
+/* ---- Kiểm tra khoản chi: đã kiểm tra (khóa) / chờ kiểm tra / chưa có hóa đơn / thiếu mục */
+.badge.check-badge { gap: 3px; font-weight: 600; }
+
+.badge.check-badge.is-checked { background: var(--color-positive-bg); color: var(--color-positive); }
+
+.badge.check-badge.is-ready { background: var(--color-accent-100); color: var(--color-accent-800); }
+
+.badge.check-badge.is-noInvoice { background: var(--color-critical-bg); color: var(--color-critical); }
+
+.badge.check-badge.is-missing { background: var(--color-warning-bg); color: var(--color-warning); }

@@ -61,6 +61,10 @@ namespace Fin.Infrastructure.Shared.ErrorCodes
         LED_ERR_002,
         [Description("Kiểm tra lại số tiền và % thuế.")]
         LED_ERR_003,
+        [Description("Khoản chi đã kiểm tra nên đang khóa. Bấm \"Bỏ kiểm tra\" để sửa.")]
+        LED_ERR_004,
+        [Description("Khoản chi còn thiếu thông tin, chưa đánh dấu kiểm tra được.")]
+        LED_ERR_005,
         #endregion
 
         #region Attachment

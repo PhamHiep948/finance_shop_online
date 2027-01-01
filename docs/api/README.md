@@ -76,12 +76,13 @@ Key Etsy của shop lưu trong file `etsy.shops.json` trên máy chạy API, kh�
 | POST | `/{…}` | `CreateLedgerEntryCommand` | body: `date, description, categoryId, statusId, shopId, amount, taxPercent, orderCode, saleRegion, salesChannel, productQty, payee, originScope, paymentMethod, referenceCode, unitPrice, itemTotal, discountAmount, discountCode, subtotal, shippingAmount, taxAmount, note, invoiceId` |
 | PUT | `/{…}/{id}` | `UpdateLedgerEntryCommand` | khoản Etsy → `LED_ERR_002` |
 | DELETE | `/{…}/{id}` | `DeleteLedgerEntryCommand` | chuyển vào thùng rác |
+| PUT | `/expenses/{id}/check` | `SetExpenseCheckedCommand` | body `{ checked }`; `true` = đánh dấu đã kiểm tra (thiếu mục → `LED_ERR_005`), `false` = bỏ kiểm tra; làm được cả trong kỳ đã khóa sổ; trả về khoản chi |
 | PUT | `/incomes/{id}/status` | `SetIncomeStatusCommand` | body `{ statusId }`; đổi được cả đơn Etsy và kỳ đã khóa sổ; trạng thái không có → `STS_ERR_001` |
 | PUT | `/incomes/{id}/cost` | `SetIncomeCostCommand` | body `{ amount, currencyCode, taxPercent, invoiceId, date }` (`currencyCode` USD / EUR = loại tiền đã gõ, trống = USD); `amount` = 0 → bỏ; trả khoản chi hoặc `null` |
 | GET | `/{…}/{id}/attachments` | `GetAttachmentsQuery` | `[{ id, entryId, originalName, contentType, size, createdAt }]` |
 | POST | `/{…}/{id}/attachments` | `UploadAttachmentsCommand` | `multipart/form-data`, trường `files`, tối đa 10 file × 10 MB |
 
-Mỗi khoản (`LedgerEntryResponse`) gồm: `id, kind, date, description, categoryId, statusId, shopId, amount, taxPercent, amountAfterTax, currencyCode, orderCode, saleRegion, salesChannel, productQty, payee, originScope, paymentMethod, source, linkedIncomeId, referenceCode, unitPrice, itemTotal, discountAmount, discountCode, subtotal, shippingAmount, taxAmount, note, invoiceId, attachmentCount, createdAt, updatedAt, deletedAt`. Số tiền lưu đúng loại tiền lúc nhập (`currencyCode` = `USD` hoặc `EUR`, không quy đổi); body thêm / sửa gửi kèm `currencyCode` (trống = USD, loại khác bị từ chối).
+Mỗi khoản (`LedgerEntryResponse`) gồm: `id, kind, date, description, categoryId, statusId, shopId, amount, taxPercent, amountAfterTax, currencyCode, orderCode, saleRegion, salesChannel, productQty, payee, originScope, paymentMethod, source, linkedIncomeId, referenceCode, unitPrice, itemTotal, discountAmount, discountCode, subtotal, shippingAmount, taxAmount, note, invoiceId, attachmentCount, createdAt, updatedAt, deletedAt, checkedAt, missingForCheck`. `checkedAt` = lúc đánh dấu đã kiểm tra (null = chưa); `missingForCheck` = mã các mục còn thiếu để kiểm tra khoản chi (`description, category, amount, payee, originScope, invoiceId, invoiceFile`; khoản thu luôn rỗng). Số tiền lưu đúng loại tiền lúc nhập (`currencyCode` = `USD` hoặc `EUR`, không quy đổi); body thêm / sửa gửi kèm `currencyCode` (trống = USD, loại khác bị từ chối).
 
 ### Chứng từ
 
@@ -150,6 +151,8 @@ Mọi đường dẫn (trừ `/etsy/refresh`, `/etsy/callback`, `/etsy/autosync�
 | `CAT_ERR_001` … `CAT_ERR_005` | Loại: không tìm thấy, trùng tên, đang dùng, còn trong thùng rác, sai nhóm thu / chi |
 | `GRP_ERR_001`, `GRP_ERR_002` | Nhóm: không tìm thấy, trùng tên |
 | `LED_ERR_001` … `LED_ERR_003` | Khoản: không tìm thấy, khoản Etsy không sửa được, số tiền / % thuế sai |
+| `LED_ERR_004` | Khoản chi đã kiểm tra nên đang khóa (sửa, xóa, đổi chứng từ, tiền xưởng / ship) |
+| `LED_ERR_005` | Khoản chi còn thiếu thông tin, chưa đánh dấu kiểm tra được |
 | `ATT_ERR_001` … `ATT_ERR_004` | Chứng từ: không tìm thấy, chưa chọn file, sai định dạng request, file không hợp lệ |
 | `TRS_ERR_001` | Không có trong thùng rác |
 | `FX_ERR_001` … `FX_ERR_003` | Tỷ giá: sai định dạng tháng, quá 36 tháng, không tìm thấy |

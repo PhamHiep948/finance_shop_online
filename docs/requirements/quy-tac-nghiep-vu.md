@@ -52,7 +52,7 @@ Mỗi quy tắc ghi kèm nơi cài đặt trong code để tra cứu nhanh.
 |---|---|---|
 | BR-40 | Tên loại / phạm vi / nhóm: 1–150 ký tự, không trùng (không phân biệt hoa thường) | Validators, `NameExistsAsync` |
 | BR-41 | Loại thu / chi chỉ xóa được khi không còn khoản nào dùng, **kể cả trong thùng rác** | `DeleteCategoryHandler` |
-| BR-42 | Phạm vi khoản chi **xóa tự do**: mọi khoản đang dùng (cả thùng rác) chuyển về để trống | `DeleteCategoryHandler.DeleteScopeAsync` |
+| BR-42 | Phạm vi khoản chi **xóa tự do**: mọi khoản đang dùng (cả thùng rác) chuyển về để trống; trừ khi còn khoản chi **đã kiểm tra** dùng phạm vi đó (`CAT_ERR_003`, xem BR-66) | `DeleteCategoryHandler.DeleteScopeAsync` |
 | BR-43 | Nhóm loại chỉ là danh sách id loại để chọn nhanh trong báo cáo; xóa nhóm không ảnh hưởng loại | `CategoryGroup` |
 
 ## Etsy
@@ -81,6 +81,8 @@ Mỗi quy tắc ghi kèm nơi cài đặt trong code để tra cứu nhanh.
 | BR-63 | Thùng rác giữ **30 ngày**; quá hạn tự xóa vĩnh viễn (khi khởi động API và khi mở thùng rác) | `TrashPurger`, `TrashCleanupWorker` |
 | BR-64 | Xóa vĩnh viễn xóa dòng, chứng từ (dòng + file); lịch sử vẫn giữ | `TrashPurger` |
 | BR-65 | Lịch sử ghi mọi thao tác; với sửa khoản, chỉ ghi khi có ít nhất một trường đổi | `AuditTrail` |
+| BR-66 | Khoản chi đánh dấu **Đã kiểm tra** được khi có đủ: nội dung, loại chi, số tiền > 0, bên nhận, phạm vi nguồn, ID hóa đơn và ít nhất **một file chứng từ** của chính khoản chi (chứng từ của khoản thu không tính); thiếu mục nào → `LED_ERR_005` kèm tên các mục thiếu. Danh sách mục thiếu trả kèm mỗi khoản chi (`missingForCheck`) | `ExpenseCheck`, `SetExpenseCheckedHandler` |
+| BR-67 | Khoản chi đã kiểm tra bị **khóa**: không sửa, không xóa, không thêm / xóa chứng từ, đồng bộ phí quảng cáo Etsy bỏ qua; tiền xưởng / ship đã kiểm tra chỉ nhận lại đúng giá trị cũ, khoản thu không đổi shop được; xóa khoản thu thì giữ lại tiền xưởng / ship đã kiểm tra (`LED_ERR_004`). Bấm **Bỏ kiểm tra** (hỏi lại) để mở khóa. Đánh dấu / bỏ kiểm tra làm được cả trong kỳ đã khóa sổ và đều ghi lịch sử | `UpdateLedgerEntryHandler`, `DeleteLedgerEntryHandler`, `SetIncomeCostHandler`, `UploadAttachmentsHandler`, `DeleteAttachmentHandler`, `EtsyAdsImporter` |
 
 ## Chứng từ
 

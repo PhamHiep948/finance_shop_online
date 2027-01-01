@@ -86,7 +86,7 @@ namespace Fin.Service.Finance.Services
         /// <summary>
         /// Cập nhật khoản chi quảng cáo của shop `shopId` trong các tháng fromMonth..toMonth theo Etsy:
         /// tháng có phí mà chưa có khoản chi thì thêm; khoản đã có thì cập nhật số tiền và loại tiền theo Etsy.
-        /// Bỏ qua khoản đã xóa, khoản người dùng đã sửa tay, và khoản thuộc kỳ đã khóa sổ.
+        /// Bỏ qua khoản đã xóa, khoản người dùng đã sửa tay, khoản đã đánh dấu "Đã kiểm tra" và khoản thuộc kỳ đã khóa sổ.
         /// Khoản đã đúng số mà chưa ghi nhớ số Etsy thì chỉ ghi nhớ lại (không tính là thay đổi).
         /// Giống đơn Etsy, đây là dữ liệu gốc nên được ghi cả vào kỳ đã khóa (khi thêm mới). Thêm / sửa và ghi lịch sử
         /// trong một transaction.
@@ -107,7 +107,7 @@ namespace Fin.Service.Finance.Services
                     }
                     continue;
                 }
-                if (expense.IsDeleted || IsEditedByHand(expense, month) || _periodLock.Check(expense.Date) is not null)
+                if (expense.IsDeleted || expense.IsChecked || IsEditedByHand(expense, month) || _periodLock.Check(expense.Date) is not null)
                 {
                     continue;
                 }
