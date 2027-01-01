@@ -201,6 +201,13 @@ const EXCEL_EXPENSE_COLS = [
 const EXCEL_DE = {
   "DANH SÁCH KHOẢN THU": "EINNAHMENLISTE",
   "DANH SÁCH KHOẢN CHI": "AUSGABENLISTE",
+  "NHÓM: {0}": "GRUPPE: {0}",
+  "Khoản thu · {0} khoản": "Einnahmen · {0} Posten",
+  "Khoản chi · {0} khoản": "Ausgaben · {0} Posten",
+  "Không có khoản nào": "Keine Posten",
+  "Tổng thu trước thuế": "Einnahmen netto gesamt",
+  "Tổng chi trước thuế": "Ausgaben netto gesamt",
+  "Chênh lệch (thu − chi)": "Differenz (Einnahmen − Ausgaben)",
   "Kỳ báo cáo: {0}": "Berichtszeitraum: {0}",
   "Tiền tệ: {0}": "Währung: {0}",
   "Xuất lúc {0}": "Exportiert am {0}",
@@ -251,12 +258,30 @@ function excelTextFn(lang) {
   };
 }
 
+/**
+ * Tên sheet Excel hợp lệ từ tên nhóm: bỏ ký tự Excel không nhận (: \ / ? * [ ]), tối đa 31 ký tự, không trùng tên đã
+ * dùng trong `used` (so không phân biệt hoa thường; trùng thì thêm " (2)", " (3)"…). Tên được thêm vào `used`.
+ */
+function excelSheetName(name, used) {
+  const base = String(name || "").replace(/[:\\/?*[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 31) || "Nhóm";
+  const taken = (n) => [...used].some((u) => u.toLowerCase() === n.toLowerCase());
+  let out = base;
+  for (let i = 2; taken(out); i++) {
+    const tail = ` (${i})`;
+    out = base.slice(0, 31 - tail.length) + tail;
+  }
+  used.add(out);
+  return out;
+}
+
 /** Khóa các cột chọn sẵn (bỏ cột thêm) của một danh sách cột Excel. */
 const excelDefaultCols = (defs) => defs.filter((c) => !c.extra).map((c) => c.key);
 
 /**
  * Xuất báo cáo ra file Excel gồm sheet Khoản thu và sheet Khoản chi. `opts`: `sheets` = khóa các sheet cần xuất,
- * `incCols` / `expCols` = khóa các cột của từng sheet (bỏ trống = đủ sheet, các cột chính), `lang` = "vi" / "de"
+ * `incCols` / `expCols` = khóa các cột của từng sheet (bỏ trống = đủ sheet, các cột chính), `groups` = các nhóm loại
+ * xuất thành sheet riêng [{ name, inc, exp }] (mỗi nhóm một sheet tên nhóm: bảng khoản thu, bảng khoản chi cùng các cột
+ * đã chọn, rồi tổng thu / chi trước thuế và chênh lệch), `lang` = "vi" / "de"
  * (ngôn ngữ của tiêu đề, tên cột, nhãn; dữ liệu người dùng như tên sản phẩm, ghi chú giữ nguyên). Mỗi số quy đổi theo
  * tỷ giá tháng của chính dòng đó (tiền xưởng / ship: tháng của ngày chi); dòng tổng cộng dùng công thức SUM để sửa số
  * trong Excel vẫn tự tính lại. Không còn sheet nào để xuất thì báo lỗi.
@@ -283,6 +308,11 @@ async function exportReportExcel(r, opts = {}) {
   const col = (n) => String.fromCharCode(64 + n);
   const want = (key) => !opts.sheets || opts.sheets.includes(key);
   const sheetName = (key) => EXCEL_SHEETS.find(([k]) => k === key)[lang === "de" ? 2 : 1];
+  const usedNames = new Set();
+  const incKeys = opts.incCols || excelDefaultCols(EXCEL_INCOME_COLS);
+  const expKeys = opts.expCols || excelDefaultCols(EXCEL_EXPENSE_COLS);
+  const incCols = EXCEL_INCOME_COLS.filter((c) => incKeys.includes(c.key));
+  const expCols = EXCEL_EXPENSE_COLS.filter((c) => expKeys.includes(c.key));
 
   const f = r.filter || {};
   const filterText = r.filter
@@ -297,35 +327,32 @@ async function exportReportExcel(r, opts = {}) {
   const exportedAt = new Date().toLocaleString(lang === "de" ? "de-DE" : "vi-VN",
     { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
 
-  /** Tiêu đề 2 dòng đầu sheet: tên cửa hàng + tên danh sách, rồi kỳ báo cáo, tiền tệ, bộ lọc, thời điểm xuất. */
-  function sheetTitle(ws, title, width) {
+  /**
+   * Tiêu đề 2 dòng đầu sheet: tên cửa hàng + `title` (đã dịch), rồi kỳ báo cáo, tiền tệ, `filter` (mặc định bộ lọc của
+   * trang Báo cáo), thời điểm xuất.
+   */
+  function sheetTitle(ws, title, width, filter = filterText) {
     ws.mergeCells(1, 1, 1, width);
     const head = ws.getCell(1, 1);
-    head.value = `MINA STORE — ${t(title)}`;
+    head.value = `MINA STORE — ${title}`;
     head.font = { bold: true, size: 14, color: { argb: "FFFFFFFF" } };
     head.fill = fill(RC.primary);
     head.alignment = { vertical: "middle", indent: 1 };
     ws.getRow(1).height = 30;
     ws.mergeCells(2, 1, 2, width);
     const sub = ws.getCell(2, 1);
-    sub.value = [t("Kỳ báo cáo: {0}", period), t("Tiền tệ: {0}", r.ccy), filterText, t("Xuất lúc {0}", exportedAt)].join("  ·  ");
+    sub.value = [t("Kỳ báo cáo: {0}", period), t("Tiền tệ: {0}", r.ccy), filter, t("Xuất lúc {0}", exportedAt)].filter(Boolean).join("  ·  ");
     sub.font = { italic: true, size: 9, color: { argb: argb(RC.muted) } };
     sub.alignment = { indent: 1 };
   }
 
   /**
-   * Một sheet danh sách chỉ gồm các cột `keys` (theo thứ tự trong `defs`): hàng tên cột ở dòng 4 (cố định khi cuộn, có
-   * nút lọc), mỗi khoản một dòng (dòng chẵn tô nền nhạt), cuối cùng là dòng tổng: cột tiền / số lượng cộng bằng công
-   * thức SUM theo đúng chữ cột sau khi bỏ bớt cột, cột có `count` ghi số khoản.
+   * Ghi một bảng vào sheet `ws` từ dòng `headerRow`: hàng tên cột, mỗi khoản một dòng (dòng chẵn tô nền nhạt), cuối cùng
+   * là dòng tổng: cột tiền / số lượng cộng bằng công thức SUM theo đúng chữ cột sau khi bỏ bớt cột, cột có `count` ghi số
+   * khoản. Trả về { first, last, total } = dòng khoản đầu, dòng khoản cuối và dòng tổng.
    */
-  function detailSheet(key, title, defs, keys, rows) {
-    const cols = defs.filter((c) => keys.includes(c.key));
-    if (!cols.length) return;
-    const ws = wb.addWorksheet(sheetName(key), { views: [{ state: "frozen", ySplit: 4, showGridLines: false }] });
-    cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.width; });
-    sheetTitle(ws, title, cols.length);
+  function writeTable(ws, headerRow, cols, rows) {
     const align = (c) => ALIGN[c.fmt] || (c.fmt ? "right" : "left");
-    const headerRow = 4;
     const head = ws.getRow(headerRow);
     cols.forEach((c, i) => {
       const cell = head.getCell(i + 1);
@@ -360,49 +387,117 @@ async function exportReportExcel(r, opts = {}) {
       if (c.fmt) cell.numFmt = FMT[c.fmt];
       cell.alignment = { horizontal: align(c) };
     });
-    ws.autoFilter = { from: `A${headerRow}`, to: `${col(cols.length)}${last}` };
+    return { first, last, total: last + 1 };
   }
 
-  // ---- Khoản thu
-  if (want("inc")) {
-    const rows = [...r.inc].sort((a, b) => a.incomeDate.localeCompare(b.incomeDate)).map((x) => {
-      const p = pick3(x, "USD");
-      const vd = (n) => toDisplay(n, r.ccy, x.incomeDate);
-      const cost = costOf(x, store.allExpenses);
-      const costDate = cost.items[0]?.expenseDate || x.incomeDate;
-      const costBefore = cost.items.length ? toDisplay(cost.before, r.ccy, costDate) : null;
-      const costAfter = cost.items.length ? toDisplay(cost.total, r.ccy, costDate) : null;
-      const sub = subtotalOf(x);
-      return {
-        date: asDate(x.incomeDate), order: x.orderCode || "", desc: x.description,
-        cat: x.categoryId == null ? "" : t(catName(INCOME_CATEGORIES, x.categoryId)),
-        channel: salesChannelLabel(x.salesChannel), region: t(saleRegionLabel(x.saleRegion)), qty: Number(x.productQty) || null,
-        unit: x.unitPrice != null && x.unitPrice !== "" ? vd(x.unitPrice) : null, item: itemTotalOf(x) ? vd(itemTotalOf(x).value) : null,
-        discount: vd(discountOf(x)?.value || 0), subtotal: sub != null ? vd(sub) : null, ship: vd(Number(x.shippingAmount) || 0),
-        before: vd(p.amount), taxPct: p.taxPercent, tax: round2(vd(p.after) - vd(p.amount)), after: vd(p.after),
-        costBefore, costTax: costBefore == null ? null : round2(costAfter - costBefore), cost: costAfter,
-        profit: profitIn(x, store.allExpenses, r.ccy), note: x.note || "",
-        source: t(sourceLabel(x.source)), ref: x.referenceCode || "", currency: x.currency || "",
-      };
+  /**
+   * Sheet danh sách Khoản thu / Khoản chi chỉ gồm các cột `cols`: tiêu đề, bảng từ dòng 4 (hàng tên cột cố định khi
+   * cuộn, có nút lọc).
+   */
+  function detailSheet(key, title, cols, rows) {
+    if (!cols.length) return;
+    const ws = wb.addWorksheet(excelSheetName(sheetName(key), usedNames), { views: [{ state: "frozen", ySplit: 4, showGridLines: false }] });
+    cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.width; });
+    sheetTitle(ws, t(title), cols.length);
+    const { last } = writeTable(ws, 4, cols, rows);
+    ws.autoFilter = { from: "A4", to: `${col(cols.length)}${last}` };
+  }
+
+  /** Một dòng khoản thu của Excel: số tiền quy theo tỷ giá tháng của khoản (tiền xưởng / ship: tháng của ngày chi). */
+  function incomeRow(x) {
+    const p = pick3(x, "USD");
+    const vd = (n) => toDisplay(n, r.ccy, x.incomeDate);
+    const cost = costOf(x, store.allExpenses);
+    const costDate = cost.items[0]?.expenseDate || x.incomeDate;
+    const costBefore = cost.items.length ? toDisplay(cost.before, r.ccy, costDate) : null;
+    const costAfter = cost.items.length ? toDisplay(cost.total, r.ccy, costDate) : null;
+    const sub = subtotalOf(x);
+    return {
+      date: asDate(x.incomeDate), order: x.orderCode || "", desc: x.description,
+      cat: x.categoryId == null ? "" : t(catName(INCOME_CATEGORIES, x.categoryId)),
+      channel: salesChannelLabel(x.salesChannel), region: t(saleRegionLabel(x.saleRegion)), qty: Number(x.productQty) || null,
+      unit: x.unitPrice != null && x.unitPrice !== "" ? vd(x.unitPrice) : null, item: itemTotalOf(x) ? vd(itemTotalOf(x).value) : null,
+      discount: vd(discountOf(x)?.value || 0), subtotal: sub != null ? vd(sub) : null, ship: vd(Number(x.shippingAmount) || 0),
+      before: vd(p.amount), taxPct: p.taxPercent, tax: round2(vd(p.after) - vd(p.amount)), after: vd(p.after),
+      costBefore, costTax: costBefore == null ? null : round2(costAfter - costBefore), cost: costAfter,
+      profit: profitIn(x, store.allExpenses, r.ccy), note: x.note || "",
+      source: t(sourceLabel(x.source)), ref: x.referenceCode || "", currency: x.currency || "",
+    };
+  }
+
+  /** Một dòng khoản chi của Excel, số tiền quy theo tỷ giá tháng của khoản. */
+  function expenseRow(x) {
+    const p = pick3(x, r.ccy);
+    return {
+      date: asDate(x.expenseDate), desc: x.description, cat: t(catName(EXPENSE_CATEGORIES, x.categoryId)), payee: x.recipient || "",
+      scope: t(originScopeLabel(x.originScope)), method: t(paymentMethodLabel(x.paymentMethod)),
+      before: p.amount, taxPct: p.taxPercent, tax: p.tax, after: p.after, note: x.note || "",
+      order: x.orderCode || "", invoice: x.invoiceId || "", source: t(sourceLabel(x.source)), currency: x.currency || "",
+    };
+  }
+
+  /** Các dòng khoản thu / chi xếp theo ngày tăng dần. */
+  const incomeRows = (list) => [...list].sort((a, b) => a.incomeDate.localeCompare(b.incomeDate)).map(incomeRow);
+  const expenseRows = (list) => [...list].sort((a, b) => a.expenseDate.localeCompare(b.expenseDate)).map(expenseRow);
+
+  /**
+   * Sheet riêng của một nhóm loại `g` = { name, inc, exp }: tên sheet là tên nhóm; dòng tiêu đề, rồi bảng khoản thu và
+   * bảng khoản chi xếp chồng (mỗi bảng có dòng chú thích và dòng tổng riêng, phía không có khoản nào ghi "Không có khoản
+   * nào"), cuối cùng là tổng thu / chi trước thuế và chênh lệch, tham chiếu tới dòng tổng của hai bảng để sửa số trong
+   * Excel vẫn tự tính lại. Bộ lọc ở dòng 2 là tên nhóm thay cho loại đang lọc ở trang Báo cáo.
+   */
+  function groupSheet(g) {
+    const width = Math.max(incCols.length, expCols.length, 2);
+    const ws = wb.addWorksheet(excelSheetName(g.name, usedNames), { views: [{ showGridLines: false }] });
+    for (let i = 0; i < width; i++) ws.getColumn(i + 1).width = Math.max(incCols[i]?.width || 0, expCols[i]?.width || 0, 14);
+    const kindText = { INCOME: t("Chỉ khoản thu"), EXPENSE: t("Chỉ khoản chi") }[f.kind] || "";
+    sheetTitle(ws, t("NHÓM: {0}", g.name), width, [kindText, f.src ? t("Nguồn: {0}", t(sourceLabel(f.src))) : ""].filter(Boolean).join(" · "));
+    let row = 4;
+    const totals = {};
+    const section = (key, label, cols, rows) => {
+      if (!cols.length) return;
+      const cap = ws.getCell(row, 1);
+      cap.value = t(label, rows.length);
+      cap.font = { bold: true, size: 12, color: { argb: argb(key === "inc" ? RC.income : RC.expense) } };
+      row += 1;
+      if (!rows.length) {
+        ws.getCell(row, 1).value = t("Không có khoản nào");
+        ws.getCell(row, 1).font = { italic: true, color: { argb: argb(RC.muted) } };
+        row += 2;
+        totals[key] = 0;
+        return;
+      }
+      const { total } = writeTable(ws, row, cols, rows);
+      const before = cols.findIndex((c) => c.key === "before");
+      if (before >= 0) totals[key] = { formula: `${col(before + 1)}${total}` };
+      row = total + 2;
+    };
+    section("inc", "Khoản thu · {0} khoản", incCols, incomeRows(g.inc));
+    section("exp", "Khoản chi · {0} khoản", expCols, expenseRows(g.exp));
+    if (!("inc" in totals) || !("exp" in totals)) return;
+    const ref = (v) => (typeof v === "object" ? v.formula : String(v));
+    const lines = [
+      ["Tổng thu trước thuế", totals.inc, RC.income],
+      ["Tổng chi trước thuế", totals.exp, RC.expense],
+      ["Chênh lệch (thu − chi)", { formula: `${ref(totals.inc)}-${ref(totals.exp)}` }, RC.profit],
+    ];
+    lines.forEach(([label, value, color], i) => {
+      const name = ws.getCell(row + i, 1);
+      name.value = t(label);
+      name.font = { bold: true, color: { argb: argb(RC.ink) } };
+      const cell = ws.getCell(row + i, 2);
+      cell.value = value;
+      cell.numFmt = moneyFmt;
+      cell.font = { bold: true, color: { argb: argb(color) } };
+      [name, cell].forEach((c) => { c.border = border; c.fill = fill(i === 2 ? RC.primarySoft : RC.soft); });
     });
-    detailSheet("inc", "DANH SÁCH KHOẢN THU", EXCEL_INCOME_COLS, opts.incCols || excelDefaultCols(EXCEL_INCOME_COLS), rows);
   }
 
-  // ---- Khoản chi
-  if (want("exp")) {
-    const rows = [...r.exp].sort((a, b) => a.expenseDate.localeCompare(b.expenseDate)).map((x) => {
-      const p = pick3(x, r.ccy);
-      return {
-        date: asDate(x.expenseDate), desc: x.description, cat: t(catName(EXPENSE_CATEGORIES, x.categoryId)), payee: x.recipient || "",
-        scope: t(originScopeLabel(x.originScope)), method: t(paymentMethodLabel(x.paymentMethod)),
-        before: p.amount, taxPct: p.taxPercent, tax: p.tax, after: p.after, note: x.note || "",
-        order: x.orderCode || "", invoice: x.invoiceId || "", source: t(sourceLabel(x.source)), currency: x.currency || "",
-      };
-    });
-    detailSheet("exp", "DANH SÁCH KHOẢN CHI", EXCEL_EXPENSE_COLS, opts.expCols || excelDefaultCols(EXCEL_EXPENSE_COLS), rows);
-  }
+  if (want("inc")) detailSheet("inc", "DANH SÁCH KHOẢN THU", incCols, incomeRows(r.inc));
+  if (want("exp")) detailSheet("exp", "DANH SÁCH KHOẢN CHI", expCols, expenseRows(r.exp));
+  (opts.groups || []).forEach(groupSheet);
 
-  if (!wb.worksheets.length) throw new Error("Chọn ít nhất một sheet (hoặc một cột) để xuất.");
+  if (!wb.worksheets.length) throw new Error("Chọn ít nhất một sheet, một nhóm (hoặc một cột) để xuất.");
 
   const buffer = await wb.xlsx.writeBuffer();
   downloadBlob(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),

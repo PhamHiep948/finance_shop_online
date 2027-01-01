@@ -15,11 +15,10 @@ const ReportsPage = {
   },
 
   /**
-   * Lọc khoản thu / chi theo kỳ `from`–`to` và các bộ lọc đang chọn (loại giao dịch, nguồn, loại / nhóm loại). Đã chọn
-   * loại (hoặc nhóm) thì chỉ giữ các khoản thuộc những loại đó, ở cả phía thu và chi. Trả về { inc, exp, report } —
-   * `report` là số liệu dùng cho trang và cho xuất Excel / PDF.
+   * Khoản thu / chi trong kỳ `from`–`to` theo nguồn và loại giao dịch đang chọn, chưa lọc theo loại / nhóm loại (dùng
+   * cho build và cho sheet riêng từng nhóm khi xuất Excel).
    */
-  build(from, to) {
+  baseRows(from, to) {
     const s = this.state;
     let inc = store.incomes.filter((x) => inRange(x.incomeDate, from, to));
     let exp = store.expenses.filter((x) => inRange(x.expenseDate, from, to));
@@ -29,6 +28,29 @@ const ReportsPage = {
     }
     if (s.kind === "INCOME") exp = [];
     if (s.kind === "EXPENSE") inc = [];
+    return { inc, exp };
+  },
+
+  /**
+   * Sheet riêng của các nhóm loại có id trong `ids` khi xuất Excel: mỗi nhóm { name, inc, exp } gồm các khoản trong kỳ
+   * `from`–`to` (theo nguồn, loại giao dịch đang chọn) thuộc các loại của nhóm; không theo loại đang tick ở trang.
+   */
+  groupSheets(ids, from, to) {
+    const { inc, exp } = this.baseRows(from, to);
+    return CATEGORY_GROUPS.filter((g) => ids.includes(String(g.id))).map((g) => {
+      const cats = new Set(g.categoryIds);
+      return { name: g.name, inc: inc.filter((x) => cats.has(x.categoryId)), exp: exp.filter((x) => cats.has(x.categoryId)) };
+    });
+  },
+
+  /**
+   * Lọc khoản thu / chi theo kỳ `from`–`to` và các bộ lọc đang chọn (loại giao dịch, nguồn, loại / nhóm loại). Đã chọn
+   * loại (hoặc nhóm) thì chỉ giữ các khoản thuộc những loại đó, ở cả phía thu và chi. Trả về { inc, exp, report } —
+   * `report` là số liệu dùng cho trang và cho xuất Excel / PDF.
+   */
+  build(from, to) {
+    const s = this.state;
+    let { inc, exp } = this.baseRows(from, to);
     const sel = new Set(s.sel);
     if (sel.size) {
       inc = inc.filter((x) => sel.has(x.categoryId));
@@ -108,17 +130,21 @@ const ReportsPage = {
   },
 
   /**
-   * Lựa chọn xuất Excel lần trước (sheet, cột) nhớ ở trình duyệt; chưa có thì đủ sheet và các cột chính. Bản nhớ cũ có
-   * thể còn các sheet đã bỏ (Tổng quan, Theo ngày…) nên chỉ giữ sheet còn xuất được; không còn sheet nào thì chọn lại đủ.
+   * Lựa chọn xuất Excel lần trước (sheet, cột, nhóm xuất sheet riêng) nhớ ở trình duyệt; chưa có thì đủ sheet, các cột
+   * chính và nhóm đang áp dụng ở trang (nếu có). Bản nhớ cũ có thể còn các sheet đã bỏ (Tổng quan, Theo ngày…) nên chỉ
+   * giữ sheet còn xuất được; không còn sheet nào thì chọn lại đủ. Nhóm đã xóa thì bỏ khỏi lựa chọn.
    */
   xlsPrefs() {
     const sheets = EXCEL_SHEETS.map(([k]) => k);
-    const prefs = { sheets, incCols: excelDefaultCols(EXCEL_INCOME_COLS), expCols: excelDefaultCols(EXCEL_EXPENSE_COLS) };
+    const groupIds = CATEGORY_GROUPS.map((g) => String(g.id));
+    const current = groupIds.includes(String(this.state.group)) ? [String(this.state.group)] : [];
+    const prefs = { sheets, incCols: excelDefaultCols(EXCEL_INCOME_COLS), expCols: excelDefaultCols(EXCEL_EXPENSE_COLS), groups: current };
     try {
       const v = JSON.parse(localStorage.getItem("fm_report_excel") || "null");
       if (v && Array.isArray(v.sheets) && Array.isArray(v.incCols) && Array.isArray(v.expCols)) {
         const kept = v.sheets.filter((k) => sheets.includes(k));
-        return { sheets: kept.length ? kept : sheets, incCols: v.incCols, expCols: v.expCols };
+        const groups = Array.isArray(v.groups) ? v.groups.map(String).filter((id) => groupIds.includes(id)) : current;
+        return { sheets: kept, incCols: v.incCols, expCols: v.expCols, groups, ...(kept.length || groups.length ? {} : { sheets }) };
       }
     } catch (e) {
       console.warn(e);
@@ -127,8 +153,8 @@ const ReportsPage = {
   },
 
   /**
-   * Cửa sổ xuất Excel tùy chọn: khoảng ngày (gõ hoặc chọn nhanh), sheet Khoản thu / Khoản chi cần xuất, các cột của
-   * từng sheet (ẩn khi bỏ sheet đó); cuối cửa sổ có 2 nút Excel (VI) / Excel (DE) để xuất file tiếng Việt hoặc tiếng
+   * Cửa sổ xuất Excel tùy chọn: khoảng ngày (gõ hoặc chọn nhanh), sheet Khoản thu / Khoản chi cần xuất, các nhóm loại
+   * xuất thành sheet riêng, các cột của bảng khoản thu / chi (ẩn khi không sheet nào dùng tới, xem xlsSyncSections); cuối cửa sổ có 2 nút Excel (VI) / Excel (DE) để xuất file tiếng Việt hoặc tiếng
    * Đức. Các bộ lọc khác lấy theo trang Báo cáo đang chọn. Tick chỉ đổi trên form, đọc lúc bấm xuất nên không vẽ lại
    * trang.
    */
@@ -138,7 +164,7 @@ const ReportsPage = {
     const item = (name, value, label, on) => `
       <label class="rpt-pick-item"><input type="checkbox" name="${name}" value="${value}"${on ? " checked" : ""} /> <span>${esc(label)}</span></label>`;
     const colSec = (sheet, name, title, defs, picked) => `
-      <section class="xls-sec" data-xls-sec="${sheet}"${p.sheets.includes(sheet) ? "" : " hidden"}>
+      <section class="xls-sec" data-xls-sec="${sheet}"${p.sheets.includes(sheet) || p.groups.length ? "" : " hidden"}>
         <div class="rpt-pick-head"><b>${title}</b>
           <span class="xls-links">
             <button type="button" class="link-btn" data-action="xls-cols" data-sheet="${sheet}" data-mode="all">Chọn hết</button>
@@ -174,8 +200,16 @@ const ReportsPage = {
               <div class="rpt-pick-head"><b>Sheet</b></div>
               <div class="xls-grid">${EXCEL_SHEETS.map(([k, l]) => item("sheet", k, l, p.sheets.includes(k))).join("")}</div>
             </section>
-            ${colSec("inc", "incCol", "Cột sheet Khoản thu", EXCEL_INCOME_COLS, p.incCols)}
-            ${colSec("exp", "expCol", "Cột sheet Khoản chi", EXCEL_EXPENSE_COLS, p.expCols)}
+            <section class="xls-sec">
+              <div class="rpt-pick-head"><b>Sheet riêng theo nhóm</b></div>
+              ${CATEGORY_GROUPS.length
+                ? `<div class="xls-grid">${CATEGORY_GROUPS.map((g) => `
+                    <label class="rpt-pick-item"><input type="checkbox" name="group" value="${g.id}"${p.groups.includes(String(g.id)) ? " checked" : ""} /> <span translate="no">${esc(g.name)}</span> <span class="muted">(${g.categoryIds.length})</span></label>`).join("")}</div>
+                  <p class="muted xls-note">Mỗi nhóm được tick thành một sheet mang tên nhóm, gồm khoản thu và khoản chi thuộc các loại của nhóm (theo thời gian, loại giao dịch và nguồn đang chọn), cuối sheet có tổng thu, tổng chi và chênh lệch.</p>`
+                : '<p class="muted xls-note">Chưa có nhóm loại nào. Tạo nhóm bằng nút bánh răng cạnh ô Nhóm ở trang Báo cáo.</p>'}
+            </section>
+            ${colSec("inc", "incCol", "Cột bảng Khoản thu", EXCEL_INCOME_COLS, p.incCols)}
+            ${colSec("exp", "expCol", "Cột bảng Khoản chi", EXCEL_EXPENSE_COLS, p.expCols)}
           </div>
           <div class="modal-actions">
             <button class="btn secondary" type="button" data-action="xls-close">Hủy</button>
@@ -184,6 +218,20 @@ const ReportsPage = {
           </div>
         </form>
       </div>`;
+  },
+
+  /**
+   * Hiện / ẩn phần chọn cột của bảng Khoản thu, Khoản chi trong cửa sổ xuất Excel: hiện khi sheet đó được tick hoặc có
+   * ít nhất một nhóm được tick (sheet nhóm dùng cả hai bảng).
+   */
+  xlsSyncSections(root) {
+    const modal = root.querySelector(".xls-modal");
+    if (!modal) return;
+    const anyGroup = modal.querySelector('input[name="group"]:checked') != null;
+    modal.querySelectorAll('input[name="sheet"]').forEach((cb) => {
+      const sec = modal.querySelector(`[data-xls-sec="${cb.value}"]`);
+      if (sec) sec.hidden = !cb.checked && !anyGroup;
+    });
   },
 
   /** Khoảng ngày [từ, đến] của các nút chọn nhanh trong cửa sổ xuất Excel. */
@@ -228,7 +276,8 @@ const ReportsPage = {
 
   /**
    * Xuất Excel theo cửa sổ tùy chọn bằng ngôn ngữ của nút vừa bấm (`submitter`: Excel (VI) / Excel (DE)): kiểm tra
-   * khoảng ngày và sheet, nhớ lựa chọn sheet / cột cho lần sau, lọc lại số liệu theo khoảng ngày đã chọn rồi tải file;
+   * khoảng ngày và sheet / nhóm, nhớ lựa chọn sheet / cột / nhóm cho lần sau, lọc lại số liệu theo khoảng ngày đã chọn (kèm
+   * sheet riêng của các nhóm đã tick) rồi tải file;
    * xong thì đóng cửa sổ. Trong lúc xuất khóa cả 2 nút; nhãn nút gắn translate="no" nên bỏ tạm khi hiện "Đang xuất…"
    * để chữ này vẫn được dịch, lỗi thì trả lại nhãn cũ.
    */
@@ -237,11 +286,17 @@ const ReportsPage = {
     const from = String(fd.get("from") || "");
     const to = String(fd.get("to") || "");
     if (from && to && from > to) { toast("Từ ngày phải trước hoặc bằng đến ngày."); return; }
-    const opts = { sheets: fd.getAll("sheet").map(String), incCols: fd.getAll("incCol").map(String), expCols: fd.getAll("expCol").map(String) };
-    if (!opts.sheets.length) { toast("Chọn ít nhất một sheet để xuất."); return; }
+    const opts = {
+      sheets: fd.getAll("sheet").map(String), incCols: fd.getAll("incCol").map(String), expCols: fd.getAll("expCol").map(String),
+      groups: fd.getAll("group").map(String),
+    };
+    if (!opts.sheets.length && !opts.groups.length) { toast("Chọn ít nhất một sheet hoặc một nhóm để xuất."); return; }
     try { localStorage.setItem("fm_report_excel", JSON.stringify(opts)); } catch (e) { console.warn(e); }
     const { report } = this.build(from, to);
-    if (!report.inc.length && !report.exp.length) { toast("Không có dữ liệu trong khoảng ngày đã chọn để xuất."); return; }
+    const groups = this.groupSheets(opts.groups, from, to);
+    const hasMain = opts.sheets.some((k) => (k === "inc" ? report.inc : report.exp).length);
+    const hasGroup = groups.some((g) => g.inc.length || g.exp.length);
+    if (!hasMain && !hasGroup) { toast("Không có dữ liệu trong khoảng ngày đã chọn để xuất."); return; }
     const btn = submitter || form.querySelector('[type="submit"]');
     const buttons = form.querySelectorAll('[type="submit"]');
     const label = btn.querySelector("span");
@@ -250,7 +305,7 @@ const ReportsPage = {
     label.removeAttribute("translate");
     label.textContent = "Đang xuất…";
     try {
-      await exportReportExcel(report, { ...opts, lang: btn.value === "de" ? "de" : "vi" });
+      await exportReportExcel(report, { ...opts, groups, lang: btn.value === "de" ? "de" : "vi" });
       toast("Đã xuất báo cáo Excel");
       this.state.xlsOpen = false;
       this.render(root);
@@ -520,7 +575,7 @@ const ReportsPage = {
       </div>
       <div class="rpt-tabs-bar">
         <div class="rpt-tabs-actions">
-          <button class="btn sm export-btn excel" type="button" data-action="xls-open" title="Chọn khoảng ngày, sheet và cột rồi xuất Excel">
+          <button class="btn sm export-btn excel" type="button" data-action="xls-open" title="Chọn khoảng ngày, sheet, nhóm và cột rồi xuất Excel">
             ${icon("sliders-horizontal", 15)} <span>Excel tùy chọn</span>
           </button>
           <button class="btn sm export-btn pdf" type="button" data-action="export" data-format="pdf" title="Tải báo cáo dạng PDF">
@@ -690,11 +745,7 @@ const ReportsPage = {
           this.refreshPick(root);
           return;
         }
-        if (t.name === "sheet" && t.closest(".xls-modal")) {
-          const sec = root.querySelector(`[data-xls-sec="${t.value}"]`);
-          if (sec) sec.hidden = !t.checked;
-          return;
-        }
+        if ((t.name === "sheet" || t.name === "group") && t.closest(".xls-modal")) { this.xlsSyncSections(root); return; }
         if (t.dataset.gmGroup) { this.toggleGroupCat(Number(t.dataset.gmGroup), Number(t.dataset.gmCat), t.checked); return; }
         if (t.dataset.groupName) {
           const name = t.value.trim();

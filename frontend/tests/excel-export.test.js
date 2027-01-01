@@ -4,10 +4,10 @@ const assert = require("node:assert/strict");
 const { loadScripts } = require("./load");
 
 const f = loadScripts(["js/format.js", "js/store.js", "js/i18n.js", "js/pages/report-export.js"], { api: async () => [] })(
-  ["EXCEL_SHEETS", "EXCEL_INCOME_COLS", "EXCEL_EXPENSE_COLS", "EXCEL_DE", "excelDefaultCols", "excelTextFn", "i18n"],
+  ["EXCEL_SHEETS", "EXCEL_INCOME_COLS", "EXCEL_EXPENSE_COLS", "EXCEL_DE", "excelDefaultCols", "excelTextFn", "excelSheetName", "i18n"],
 );
 
-test("Chỉ xuất 2 sheet Khoản thu và Khoản chi, có tên tiếng Đức", () => {
+test("Sheet cố định chỉ có Khoản thu và Khoản chi, có tên tiếng Đức", () => {
   assert.equal(f.EXCEL_SHEETS.map(([key]) => key).join(","), "inc,exp");
   for (const [, vi, de] of f.EXCEL_SHEETS) assert.ok(vi && de);
 });
@@ -45,4 +45,15 @@ test("Chữ Excel: tiếng Việt giữ nguyên, tiếng Đức ưu tiên bản 
   assert.equal(de("Tổng cộng"), "Gesamt");
   assert.equal(de("Trong EU"), f.EXCEL_DE["Trong EU"]);
   assert.equal(de("Móc khóa handmade"), "Móc khóa handmade");
+});
+
+test("Tên sheet nhóm: bỏ ký tự Excel không nhận, tối đa 31 ký tự, trùng tên thì thêm số", () => {
+  const used = new Set(["Khoản thu"]);
+  assert.equal(f.excelSheetName("Chi phí: Etsy / Ads [2026]?", used), "Chi phí Etsy Ads 2026");
+  assert.equal(f.excelSheetName("khoản thu", used), "khoản thu (2)");
+  const long = f.excelSheetName("Nhóm có tên rất rất dài vượt quá giới hạn của Excel", used);
+  assert.ok(long.length <= 31);
+  const again = f.excelSheetName("Nhóm có tên rất rất dài vượt quá giới hạn của Excel", used);
+  assert.ok(again.length <= 31 && again.endsWith(" (2)") && again !== long);
+  assert.equal(f.excelSheetName("  ", used), "Nhóm");
 });

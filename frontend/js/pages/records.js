@@ -592,7 +592,8 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
         <div class="drawer-actions">
           <a class="dr-icon-btn" href="#/history?type=${rec.kind}&id=${rec.id}" title="Lịch sử chỉnh sửa">${icon("history", 16)}</a>
           <button class="dr-icon-btn danger" type="button" data-action="delete"${frozen ? lockedTitle : ' title="Xóa (chuyển vào thùng rác)"'}>${icon("trash-2", 16)}</button>
-          <button class="btn dr-main-btn" type="button" data-action="edit"${editTitle}>${icon(frozen || fromEtsy ? "lock" : "pencil", 15)} ${locked ? "Đã khóa" : checked ? "Đã kiểm tra" : fromEtsy ? "Không sửa được" : "Sửa"}</button>
+          ${isIncome ? "" : checkButtonHtml(rec, when)}
+          ${checked ? "" : `<button class="btn dr-main-btn" type="button" data-action="edit"${editTitle}>${icon(locked || fromEtsy ? "lock" : "pencil", 15)} ${locked ? "Đã khóa" : fromEtsy ? "Không sửa được" : "Sửa"}</button>`}
         </div>
       </div>
       <div class="drawer-body">
@@ -646,9 +647,23 @@ function recordDetailHtml(kind, rec, att, nav, animate) {
 }
 
 /**
- * Mục "Kiểm tra" trong panel chi tiết khoản chi: danh sách các mục cần có (✓ đã có / ✗ còn thiếu) và nút
- * "Đánh dấu đã kiểm tra" (chỉ bấm được khi đủ mục) hoặc "Bỏ kiểm tra" (hỏi lại trước khi mở khóa). Đánh dấu / bỏ
- * được cả khi kỳ đã khóa sổ. `when` = hàm định dạng ngày giờ của panel.
+ * Nút kiểm tra ở đầu panel chi tiết khoản chi, cạnh nút Sửa: chưa kiểm tra thì là "Đánh dấu kiểm tra" (chỉ bấm được khi
+ * đủ mục, rê chuột thấy mục còn thiếu); đã kiểm tra thì thay chỗ nút Sửa bằng "Bỏ kiểm tra". Bấm một lần là đổi ngay, không
+ * hỏi lại (đổi qua lại nhanh; mỗi lần đổi đều ghi lịch sử).
+ * Đánh dấu / bỏ được cả khi kỳ đã khóa sổ. `when` = hàm định dạng ngày giờ của panel.
+ */
+function checkButtonHtml(rec, when) {
+  if (rec.checkedAt) {
+    return `<button class="btn dr-main-btn dr-uncheck-btn" type="button" data-action="uncheck" title="${esc(`Đã kiểm tra lúc ${when(rec.checkedAt)}. Bấm để bỏ kiểm tra và sửa lại.`)}">${icon("lock-open", 15)} Bỏ kiểm tra</button>`;
+  }
+  const missing = rec.missingForCheck || [];
+  const title = missing.length ? `Còn thiếu: ${checkLabels(missing).join(", ")}` : "Đủ thông tin. Đánh dấu xong khoản chi sẽ bị khóa.";
+  return `<button class="btn dr-main-btn dr-check-btn" type="button" data-action="check" title="${esc(title)}"${missing.length ? " disabled" : ""}>${icon("circle-check", 15)} Đánh dấu kiểm tra</button>`;
+}
+
+/**
+ * Mục "Kiểm tra" trong panel chi tiết khoản chi: danh sách các mục cần có (✓ đã có / ✗ còn thiếu) và dòng nhắc trạng
+ * thái; nút đánh dấu / bỏ kiểm tra nằm ở đầu panel (checkButtonHtml). `when` = hàm định dạng ngày giờ của panel.
  */
 function checkSectionHtml(rec, when) {
   const missing = rec.missingForCheck || [];
@@ -658,15 +673,15 @@ function checkSectionHtml(rec, when) {
     return `<li class="check-item ${ok ? "is-ok" : "is-missing"}">${icon(ok ? "check" : "x", 13)}<span>${esc(label)}</span>${ok ? "" : '<span class="check-item-note">còn thiếu</span>'}</li>`;
   }).join("");
   const foot = checked
-    ? `<span class="muted">Đã kiểm tra lúc ${esc(when(rec.checkedAt))}. Khoản chi đang khóa: không sửa, xóa hay đổi chứng từ được.</span>
-       <button class="btn secondary sm" type="button" data-action="uncheck">${icon("lock-open", 14)} Bỏ kiểm tra</button>`
-    : `<span class="muted">${missing.length ? `Nhập đủ ${missing.length} mục còn thiếu rồi mới đánh dấu đã kiểm tra được.` : "Đủ thông tin. Đánh dấu xong khoản chi sẽ bị khóa."}</span>
-       <button class="btn primary sm" type="button" data-action="check"${missing.length ? ` disabled title="${esc(`Còn thiếu: ${checkLabels(missing).join(", ")}`)}"` : ""}>${icon("circle-check", 14)} Đánh dấu đã kiểm tra</button>`;
+    ? `Đã kiểm tra lúc ${esc(when(rec.checkedAt))}. Khoản chi đang khóa: muốn sửa, xóa hay đổi chứng từ thì bấm <b>Bỏ kiểm tra</b> ở trên.`
+    : missing.length
+      ? `Nhập đủ ${missing.length} mục còn thiếu rồi mới bấm <b>Đánh dấu kiểm tra</b> ở trên được.`
+      : "Đủ thông tin. Bấm <b>Đánh dấu kiểm tra</b> ở trên; đánh dấu xong khoản chi sẽ bị khóa.";
   return `
     <section class="dr-section dr-check">
       <h4>${icon("clipboard-list", 13)} Kiểm tra</h4>
       <ul class="check-list">${items}</ul>
-      <div class="check-foot">${foot}</div>
+      <p class="check-foot muted">${foot}</p>
     </section>`;
 }
 
@@ -702,7 +717,6 @@ function costSectionHtml(rec) {
       ${linked?.checkedAt ? checkedCostNoteHtml(linked) : `<form class="cost-form" data-form="cost">
         <div class="dr-rows">${costFieldsHtml(rec)}</div>
         <div class="cost-form-foot">
-          <span class="muted">Lưu xong, số tiền này hiện ở trang Khoản chi và được tính vào báo cáo.</span>
           <button class="btn primary sm" type="submit">${icon("check", 14)} Lưu</button>
         </div>
       </form>`}
@@ -1983,9 +1997,7 @@ function createRecordsPage(kind) {
       }
       case "uncheck": {
         const id = s.viewId;
-        openConfirm("Bỏ kiểm tra khoản chi này?", () => {
-          setExpenseChecked(id, false).then((ok) => ok && toast("Đã bỏ kiểm tra · sửa được khoản chi"));
-        }, { title: "Bỏ kiểm tra", okLabel: "Bỏ kiểm tra", icon: "lock-open", note: "Khoản chi sẽ mở khóa để sửa, xóa và đổi chứng từ. Việc bỏ kiểm tra được ghi vào Lịch sử." });
+        setExpenseChecked(id, false).then((ok) => ok && toast("Đã bỏ kiểm tra · sửa được khoản chi"));
         break;
       }
       case "close-form": closeForm(formTarget()?.rec?.id); break;

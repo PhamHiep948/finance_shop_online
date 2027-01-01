@@ -432,13 +432,12 @@ function checkStateOf(rec) {
   if (missing.some((c) => CHECK_INVOICE_ITEMS.includes(c))) return "noInvoice";
   return missing.length ? "missing" : "ready";
 }
-/** Lựa chọn của bộ lọc "Kiểm tra" ở trang Khoản chi. "incomplete" gồm cả khoản chưa có hóa đơn. */
+/** Lựa chọn của bộ lọc "Kiểm tra" ở trang Khoản chi. "Thiếu thông tin" gồm cả khoản chưa có hóa đơn (không tách riêng). */
 const CHECK_FILTERS = [
   ["", "Tất cả"],
   ["checked", "Đã kiểm tra"],
   ["ready", "Chờ kiểm tra"],
   ["incomplete", "Thiếu thông tin"],
-  ["noInvoice", "Chưa có hóa đơn"],
 ];
 /** Khoản chi `rec` có hợp bộ lọc kiểm tra `filter` không (mã trong CHECK_FILTERS; rỗng = mọi khoản). */
 function matchesCheck(rec, filter) {

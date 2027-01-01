@@ -198,3 +198,12 @@
 }
 
 .btn.dr-main-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+
+/* Nút kiểm tra khoản chi ở đầu panel: đánh dấu (xanh lá khi bấm được) / bỏ kiểm tra */
+.btn.dr-check-btn:not(:disabled) { border-color: var(--color-positive); color: var(--color-positive); }
+
+.btn.dr-check-btn:hover:not(:disabled) { background: var(--color-positive-bg); border-color: var(--color-positive); color: var(--color-positive); }
+
+.btn.dr-uncheck-btn { border-color: var(--color-warning); color: var(--color-warning); }
+
+.btn.dr-uncheck-btn:hover:not(:disabled) { background: var(--color-warning-bg); border-color: var(--color-warning); color: var(--color-warning); }
